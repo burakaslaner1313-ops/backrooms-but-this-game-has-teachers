@@ -43,9 +43,9 @@ Ayrıntılı oyun rehberi: [`oyun/OKU.txt`](oyun/OKU.txt)
 
 ## Kaynak kod
 
-`kaynak/` klasörü oyunun Godot 4.7 projesidir. Kendi bilgisayarında açmak için:
+`kaynak/` klasörü oyunun Godot 4.8 projesidir. Kendi bilgisayarında açmak için:
 
-1. [Godot 4.7](https://godotengine.org/download)'yi indir.
+1. [Godot 4.8](https://godotengine.org/download)'yi indir.
 2. Godot'da **Import** → `kaynak/project.godot` dosyasını seç.
 3. F5 ile çalıştır. Exe almak için: *Project → Export → Windows Desktop*. Sesler `sounds/*.pcm` olarak dışa aktarılır, bu ayar `export_presets.cfg` dosyasında hazır.
 
