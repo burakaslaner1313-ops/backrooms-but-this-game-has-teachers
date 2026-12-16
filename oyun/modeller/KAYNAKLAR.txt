@@ -1,0 +1,11 @@
+﻿Bu klasördeki modeller Sketchfab'den, CC-BY-4.0 lisansıyla:
+
+canavar.glb  - "Bacteria - Kane PIxels Backrooms"
+               Yapan: Roman Trace (https://sketchfab.com/RomanTrace)
+               https://sketchfab.com/3d-models/bacteria-kane-pixels-backrooms-1fb71d64d7164ae8b6271922b3378e0b
+
+karakter.glb - "Escape The Backrooms Hazmat"
+               Yapan: taggedk (https://sketchfab.com/taggedk)
+               https://sketchfab.com/3d-models/escape-the-backrooms-hazmat-92a65f1aef434a17b9c6805007e23433
+
+Lisans: http://creativecommons.org/licenses/by/4.0/

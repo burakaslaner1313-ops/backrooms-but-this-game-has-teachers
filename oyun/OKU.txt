@@ -1,0 +1,139 @@
+﻿BACKROOMS - Elif'in Günlüğü
+===========================
+
+Açmak için: Backrooms.exe'ye çift tıkla.
+İlk açılışta masaüstüne 'Backrooms' kısayolu otomatik oluşturulur.
+(Olmazsa: Masaustune_Kisayol_Olustur.bat'a çift tıkla.) Oyun tam ekran açılır (Ayarlar'dan değiştirilebilir).
+(Windows "Bilinmeyen yayımcı" derse: "Ek bilgi" > "Yine de çalıştır".)
+Backrooms.exe ve Backrooms.pck aynı klasörde durmalı.
+
+HİKAYE
+  Ana karakterin adı TAHİR.
+  Cuma gecesi, saat 23:41. Tahir proje yüzünden okulda tek başına kaldı.
+  Sınıfın duvarında yıllardır asılı bir KAYIP afişi var: Elif Y. (17).
+  Yorgunluktan arka duvara yaslandı... ve duvar onu içine aldı.
+  Her katmanda yerde parlayan bir kağıt var: Elif'in günlüğünden bir sayfa.
+  Sayfalar sayıların, canavarların ve o sınıfın sırrını yavaş yavaş açar.
+  Bütün sayfaları bulursan hikayenin tamamını öğrenirsin. Sonsuz koridorun
+  sonunda seni bir sürpriz bekliyor.
+  Bulduğun sayfaları ana menüdeki "Elif'in Günlüğü"nden tekrar okuyabilirsin.
+  Oyuncu adın da varsayılan olarak "Tahir"dir (Ayarlar > Oyuncu adı).
+  Online'da aynı adı kullanan olursa adın sonuna numara eklenir (Tahir 2).
+
+SİNEMATİKLER
+  Oyunun başında (1. katman) bir giriş sahnesi, sonunda bir final sahnesi
+  ve jenerik var. Boşluk / Enter / Esc ile atlanır.
+  Ayarlar > "Sinematik sahneler" ile kapatılabilir.
+
+DEVAM ET
+  Tek oyunculuda ulaştığın katman kaydedilir. Ana menüdeki "Devam Et"
+  ile kaldığın katmandan başlarsın. "Yeni Oyun" 1. katmandan başlatır.
+
+Kontroller
+  W A S D      hareket
+  Sol Shift    koş (enerji harcar)
+  F            osuruk boostu: 5 metre ileri fırlatır (10 sn bekleme)
+  E (basılı)   işe: işeme barını boşaltır (dolu bar 5 sn sürer)
+  L            el feneri aç / kapat
+  Ctrl         eğilerek yürü (sessiz, canavar seni duymaz)
+  Space        zıpla (enerjinin 1/7'si gider, ses çıkarır)
+  Fare         etrafa bak
+  Esc          menü / duraklat
+  T veya Enter sohbet (çok oyunculu)
+
+EKRAN
+  Sol üst : katman adı, can (kırmızı noktalar), bulunan günlük sayfaları
+            ve görev bilgisi.
+  Sol alt : ENERJİ, İŞEME ve OSURUK (dolunca hazır) barları.
+
+Amaç: Her katmanda yeşil EXIT tabelalı kapıyı bul, kapı açılınca içindeki
+ışığa yürü. Oyun 1. katmandan başlar, sonra sırasıyla:
+  2155, 8963, 16061, 53641, 72713, 103987, 230458, 235760, 84524897598723...
+235760. katman çok zordur. Son katman dümdüz, sonsuz bir koridordur;
+orada canavar yoktur.
+
+CANAVAR SESİ VE GÖRÜNTÜYÜ TAKİP EDER
+  Yürürken, koşarken (daha uzaktan), zıplayınca ve osurunca ses çıkarırsın.
+  Canavar sesi duyarsa oraya gider; seni görürse kovalar.
+  Ctrl ile eğilerek yürürsen ses çıkarmazsın ve daha zor görülürsün.
+
+SAKLANMA
+  Haritada nadir masalar var. Ctrl ile eğilip masanın altına gir:
+  ekranda "SAKLANIYORSUN" yazar. Masanın altındayken canavar seni
+  göremez, yakalayamaz ve masanın altına giremez; senden uzaklaşır.
+
+OYUN MODLARI ("Yeni Oyun"a basınca seçilir, online'da lobiden)
+  Klasik     : Çıkışı bul ve kaç.
+  Görev Modu : Her katmanda dağılmış sigortaları topla, sonra sigorta
+               kutusunu bul ve çalıştır. Ancak o zaman çıkış kapısının
+               kilidi açılır (kapıda KİLİTLİ yazar).
+Her katmanda zorluk biraz artar (harita, karanlık, kovalayanlar).
+Her katmanın haritası ve görünümü farklıdır:
+   1      Sarı Odalar          72713          Havuz Odaları
+   2155   Beton Depo           103987         Karanlık Otopark
+   8963   Boru Koridorları     230458         Terk Edilmiş Hastane
+   16061  Terk Edilmiş Ofis    235760         Karanlık Boşluk (çok zor)
+   53641  Kırmızı Koridorlar   84524897598723... Sonsuz Koridor
+Haritalarda senden önce buraya düşmüş insanların izleri var:
+duvar notları, çentikler, kamp yerleri, çantalar, şişeler, kağıtlar.
+Can sistemi Ayarlar'dan seçilir: Kapalı (sınırsız) / 1 / 3 / 5 can.
+Her yakalanışta 1 can gider; bir katmanda canların biterse oyun biter.
+Yakalanıp geri dönünce çıkıştan uzak bir yerde başlarsın.
+
+İŞEME BARI
+  Canavarı gördükçe, sesini duydukça ve badem suyu içtikçe dolar.
+  Bar doldukça yürüme ve koşma hızın düşer.
+  E'ye basılı tutarak işersin, bar boşaldıkça hızın geri gelir.
+  İşerken çok yavaş yürürsün ve koşamazsın, dikkat.
+
+YAKALANIRSAN (canın kaldıysa) rastgele bir derse götürülürsün:
+  PTU            : Hiçbir şey yapılmaz, 2 dakika beklersin. Sınav yok.
+  Kimya          : 4 soruluk kimya sınavı.
+  Biyoloji       : 4 soruluk biyoloji sınavı.
+  Matematik-Fizik: 2 matematik + 2 fizik sorusu.
+  Beden Eğitimi  : Bahçede. Öğretmenin söylediği tuşa zamanında bas
+                   (W A S D, Boşluk, C, Q), karakter hareketi yapar.
+  Sadece bir sınav/etkinlik var. %75 yaparsan hemen dönersin.
+  Kalırsan 5 dakikalık ceza süresi bitene kadar beklersin.
+
+SESLER
+  "sesler" klasörüne osuruk / nefes / oh adlı ses dosyası koyarsan
+  oyun kendi sesleri yerine onları çalar (bkz. klasördeki not).
+
+3D MODELLER
+  "modeller" klasöründeki canavar.glb ve karakter.glb kullanılır
+  (kaynaklar: modeller/KAYNAKLAR.txt). Değiştirmek istersen aynı adla
+  başka .glb koyabilirsin.
+
+KOVALAYANLAR (PNG)
+  Ayarlar > Kovalayan görünümü = "PNG resimler" seçersen
+  "kovalayanlar" klasörüne attığın PNG/JPG resimler seni kovalar.
+  Klasörü açmak için: Ayarlar > Kovalayanlar Klasörünü Aç.
+  Kovalayan sayısı ve zorluk: Ayarlar menüsünde.
+
+İNTERNETTEN ARKADAŞINLA OYNA
+  1) Sen: Çok Oyunculu > İnternette Kur.
+     Oyun modemde UDP 7777 portunu otomatik açmayı dener (UPnP)
+     ve lobide internet IP'ni gösterir.
+  2) Arkadaşın: Çok Oyunculu > IP ile Katıl > o IP'yi yazar.
+  Otomatik port açılamazsa:
+   - modem arayüzünden UDP 7777'yi bilgisayarına yönlendir, ya da
+   - ikiniz de Radmin VPN / ZeroTier kurun ve oradaki IP ile bağlanın.
+  Lobide ve oyunda sohbet edebilirsiniz (oyunda T veya Enter).
+
+YEREL AĞ
+  Herkes aynı modem / Wi-Fi'ye bağlı olmalı.
+  1) Bir kişi: Çok Oyunculu > Yerel Ağda Kur.
+  2) Diğerleri: Çok Oyunculu > listede çıkan oyuna çift tıkla
+     (çıkmazsa host'un lobide yazan IP adresini girip "IP ile Katıl").
+  3) Host "Oyunu Başlat"a basar.
+  Windows güvenlik duvarı izin isterse "İzin ver" de (UDP 7777-7778).
+  Host ilk kez oyun kurunca yönetici izni (UAC) penceresi açılır: "Evet" de.
+  Lobide "Güvenlik Duvarı İzni" düğmesiyle tekrar deneyebilirsin.
+  Bağlanma 12 saniyede olmazsa oyun sebebini ekrana yazar.
+  Host'un kovalayanlar klasöründeki resimler herkese gönderilir.
+  Çıkan ya da canı biten oyuncu o katmanda hayalet olur.
+  En az bir kişi çıkarsa herkes bir sonraki katmana geçer.
+  Günlük sayfaları ve sinematikler her oyuncuda ayrı ayrı görünür.
+
+Bu oyun Godot Engine ile çalışır (MIT lisansı, GODOT_LISANS.txt).

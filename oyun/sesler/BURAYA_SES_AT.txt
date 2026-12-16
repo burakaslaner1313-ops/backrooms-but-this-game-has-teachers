@@ -1,0 +1,6 @@
+﻿Bu klasöre kendi ses dosyalarını koyarsan oyun onları kullanır.
+Dosya adları (uzantı .ogg, .wav ya da .mp3 olabilir):
+  osuruk.ogg  - osuruk boostu sesi
+  nefes.ogg   - yorulunca çalan nefes sesi (döngü olarak çalar)
+  oh.ogg      - işedikten sonraki "ohh" sesi
+Dosya yoksa oyunun kendi sesleri çalar.

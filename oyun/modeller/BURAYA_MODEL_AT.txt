@@ -1,0 +1,7 @@
+﻿Kendi 3D modellerini buraya koyabilirsin (.glb veya .gltf):
+  canavar.glb   - kovalayan yaratıklar bu model olur (boyu otomatik 2.7 m yapılır)
+  karakter.glb  - online modda diğer oyuncular bu model olur (boyu 1.8 m)
+Modelde animasyon varsa adında "walk"/"run" geçen yürürken,
+"idle" geçen dururken otomatik oynatılır.
+Model yoksa oyunun kendi 3D yaratığı ve kaşif karakteri kullanılır.
+Online oyunda her oyuncu kendi modeller klasöründeki modeli görür.
