@@ -1,4 +1,4 @@
-﻿BACKROOMS - Elif'in Günlüğü
+﻿BACKROOMS - Elif'in Günlüğü  (v4.1)
 ===========================
 
 Açmak için: Backrooms.exe'ye çift tıkla.
@@ -25,9 +25,14 @@ SİNEMATİKLER
   ve jenerik var. Boşluk / Enter / Esc ile atlanır.
   Ayarlar > "Sinematik sahneler" ile kapatılabilir.
 
-DEVAM ET
-  Tek oyunculuda ulaştığın katman kaydedilir. Ana menüdeki "Devam Et"
-  ile kaldığın katmandan başlarsın. "Yeni Oyun" 1. katmandan başlatır.
+KAYIT YUVALARI (3 adet)
+  "Yeni Oyun": 3 kayıt yuvasından birini seç, sonra modu seç. Dolu bir
+  yuvayı seçersen eski kayıt silinir. Oyun her katmanda o yuvaya kaydedilir.
+  "Devam Et": kayıtlardan birini seçip kaldığın katmandan devam et.
+
+BAŞARIMLAR
+  18 başarım var (ilk kaçış, tam puan, bütün sayfalar, PTU rekoru...).
+  Açılınca sağ üstte bildirim çıkar. Ana menü > Başarımlar.
 
 Kontroller
   W A S D      hareket
@@ -86,15 +91,24 @@ Yakalanıp geri dönünce çıkıştan uzak bir yerde başlarsın.
   E'ye basılı tutarak işersin, bar boşaldıkça hızın geri gelir.
   İşerken çok yavaş yürürsün ve koşamazsın, dikkat.
 
-YAKALANIRSAN (canın kaldıysa) rastgele bir derse götürülürsün:
-  PTU            : Hiçbir şey yapılmaz, 2 dakika beklersin. Sınav yok.
-  Kimya          : 4 soruluk kimya sınavı.
-  Biyoloji       : 4 soruluk biyoloji sınavı.
-  Matematik-Fizik: 2 matematik + 2 fizik sorusu.
-  Beden Eğitimi  : Bahçede. Öğretmenin söylediği tuşa zamanında bas
-                   (W A S D, Boşluk, C, Q), karakter hareketi yapar.
-  Sadece bir sınav/etkinlik var. %75 yaparsan hemen dönersin.
-  Kalırsan 5 dakikalık ceza süresi bitene kadar beklersin.
+CANAVARLAR = 5 ÖĞRETMEN
+  Seni kovalayan canavarlar okulun kaybolmuş öğretmenleridir (yüzleri tamamen uydurma):
+  1. Kimya (gaz maskeli)   2. Biyoloji (dikişli yüz)   3. PTU (yüzsüz, sırıtan)
+  4. Beden (düdüklü)       5. İngilizce (gözleri yanlış yerde)
+  PTU öğretmeni yaklaşırken yer sallanır. Yakalanınca yüzü kameraya fırlar.
+
+YAKALANIRSAN (canın kaldıysa) seni yakalayan öğretmenin dersine girersin:
+  Kimya / Biyoloji / İngilizce : 4 soruluk sınav.
+  PTU            : 2 dakika beklersin, sınav yok. Sıranın altında telefonla
+                   oyun oynarsın (A / D). Öğretmen dönünce tuşlara BASMA,
+                   yoksa ders 15 saniye uzar.
+  Beden Eğitimi  : Bahçede. Öğretmenin söylediği tuşa zamanında bas.
+  %75 yaparsan hemen dönersin; kalırsan 5 dakikalık ceza süresini beklersin.
+  Her öğretmenin dersinden sonra onun gizli dosyasını bulursun (hikaye).
+
+EL FENERİ
+  L ile açılır. Pili yanarken tükenir; azalınca titrer, bitince söner.
+  Yerde sarı uçlu piller var: üstünden geç, fener dolsun.
 
 SESLER
   "sesler" klasörüne osuruk / nefes / oh adlı ses dosyası koyarsan

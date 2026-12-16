@@ -3,7 +3,7 @@
 **Elif'in Günlüğü** · Godot Engine ile yapılmış Türkçe bir Backrooms korku oyunu. Sürüm **v4.1**.
 
 Cuma gecesi, saat 23:41. Tahir proje yüzünden okulda tek başına kalır, arka duvara yaslanır… ve duvar onu içine alır.
-Her katmanda kayıp kız Elif'in günlüğünden bir sayfa var. Canavarlardan kaç, çıkışı bul — yakalanırsan derse girersin!
+Her katmanda kayıp kız Elif'in günlüğünden bir sayfa var. Seni kovalayan canavarlar okulun kaybolmuş 5 öğretmeni — yakalanırsan onların dersine girersin!
 
 ## İndir ve oyna (Windows)
 
@@ -17,11 +17,11 @@ Her katmanda kayıp kız Elif'in günlüğünden bir sayfa var. Canavarlardan ka
 ## Özellikler
 
 - 10 farklı katman: Sarı Odalar, Beton Depo, Boru Koridorları, Havuz Odaları, Terk Edilmiş Hastane… ve Sonsuz Koridor
-- Sesi ve görüntüyü takip eden canavarlar, masaların altına saklanma
+- 5 öğretmen canavar: Kimya, Biyoloji, PTU, Beden, İngilizce — sesi ve görüntüyü takip ederler, masaların altına saklanabilirsin
+- Yakalanınca o öğretmenin dersi: sınav, PTU'da gizlice telefonla oyun, bahçede beden eğitimi; her dersten sonra öğretmenin gizli dosyası
 - İki mod: **Klasik** ve **Görev Modu** (sigortaları topla)
-- Yakalanınca rastgele ders: Kimya, Biyoloji, Matematik-Fizik, Beden Eğitimi, PTU
-- Enerji, işeme ve osuruk boostu barları
-- Giriş/final sinematikleri, kayıt ("Devam Et")
+- Enerji, işeme ve osuruk boostu barları, pili biten el feneri
+- 3 kayıt yuvası, 18 başarım, giriş/final sinematikleri
 - Yerel ağda ve internetten çok oyunculu (UDP 7777), sohbet
 - Kendi resim, ses ve 3D modellerini ekleyebilme
 
