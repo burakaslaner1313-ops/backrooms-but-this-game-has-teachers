@@ -54,6 +54,4 @@ Oyunda hazır sahne ya da doku dosyası yok: haritalar, canavarlar, menüler ve 
 ## Lisanslar ve kaynaklar
 
 - Oyun motoru: [Godot Engine](https://godotengine.org) — MIT lisansı ([`oyun/GODOT_LISANS.txt`](oyun/GODOT_LISANS.txt))
-- 3D modeller Sketchfab'den, [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/):
-  - `canavar.glb` — "Bacteria - Kane PIxels Backrooms", yapan [Roman Trace](https://sketchfab.com/RomanTrace)
-  - `karakter.glb` — "Escape The Backrooms Hazmat", yapan [taggedk](https://sketchfab.com/taggedk)
+- 3D modeller (`canavar.glb`, `karakter.glb`) bu oyun için Blender'da yapıldı. Kaynakları `blender/` klasöründe; yeniden üretmek için: `pip install bpy`, sonra `python3 blender/canavar.py` ve `python3 blender/karakter.py`
