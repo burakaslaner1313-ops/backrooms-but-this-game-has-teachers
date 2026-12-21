@@ -62,11 +62,19 @@ static func load_model(dir: String, base: String, target_h: float) -> Node3D:
 		if FileAccess.file_exists(p):
 			path = p
 			break
-	if path == "":
-		return null
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
-	if doc.append_from_file(path, state) != OK:
+	var err := OK
+	if path != "":
+		err = doc.append_from_file(path, state)
+	else:
+		# klasörde yoksa oyunun içindeki kopya (telefonda hep bu kullanılır)
+		path = "res://modeller/%s.bin" % base
+		var veri := FileAccess.get_file_as_bytes(path)
+		if veri.is_empty():
+			return null
+		err = doc.append_from_buffer(veri, "", state)
+	if err != OK:
 		push_warning("Model yüklenemedi: " + path)
 		return null
 	var scene := doc.generate_scene(state)

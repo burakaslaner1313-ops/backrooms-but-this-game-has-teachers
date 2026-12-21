@@ -16,6 +16,7 @@ const FX := preload("res://scripts/fx.gd")
 const CinematicScript := preload("res://scripts/cinematic.gd")
 const Story := preload("res://scripts/story.gd")
 const Teacher := preload("res://scripts/teacher.gd")
+const DokunmatikScript := preload("res://scripts/dokunmatik.gd")
 
 const PORT := 7777
 const DISC_PORT := 7778
@@ -44,7 +45,8 @@ var cfg := {
 	"lives_mode": 2,
 	"mode": 0,
 	"show_fps": true,
-	"chaser_look": 0,
+	"chaser_look": 3,
+	"bright": 1.0,
 	"cinematics": true,
 	"pages": [],
 	"files": [],
@@ -220,6 +222,45 @@ void fragment() {
 
 # ================================================================ kurulum
 
+## Telefon/tablet mi? Bilgisayarda denemek için: Backrooms.exe -- --dokunmatik
+var mobil := OS.has_feature("mobile") or "--dokunmatik" in OS.get_cmdline_user_args()
+var dokunmatik
+var _kesinti_once := false
+
+
+## Kullanıcı klasörlerinin (kovalayanlar, modeller, sesler) bulunduğu yer
+static func kok_klasor() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://")
+	if OS.has_feature("mobile"):
+		return OS.get_user_data_dir()
+	return OS.get_executable_path().get_base_dir()
+
+
+## Dokunmatikte fare yakalanmaz (bakış dokunmatik.gd'den gelir)
+func _fare_yakala() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if mobil else Input.MOUSE_MODE_CAPTURED
+
+
+## Beden dersi: dokunmatik düğme, ilgili tuşa basılmış sayılır
+func pe_dokun(key: int) -> void:
+	if in_class and pe_active and pe_waiting:
+		_pe_result(key == int(pe_seq[pe_idx]["key"]))
+
+
+func _notification(what: int) -> void:
+	if not mobil or menu == null:
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# Android geri tuşu = Esc
+		var ev := InputEventAction.new()
+		ev.action = "ui_cancel"
+		ev.pressed = true
+		Input.parse_input_event(ev)
+	elif what == NOTIFICATION_APPLICATION_PAUSED and state == "play" and not online and menu.current == "":
+		open_pause()
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
@@ -233,6 +274,12 @@ func _ready() -> void:
 	menu = MenuScript.new()
 	menu.main = self
 	add_child(menu)
+	if mobil:
+		if not OS.has_feature("mobile"):
+			Input.emulate_touch_from_mouse = true
+		dokunmatik = DokunmatikScript.new()
+		dokunmatik.main = self
+		add_child(dokunmatik)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -478,6 +525,11 @@ func _load_settings() -> void:
 			cfg["chaser_look"] = 0
 			if RenderingServer.get_video_adapter_name().to_lower().contains("intel"):
 				cfg["quality"] = mini(int(cfg["quality"]), 1)
+		if int(cf.get_value("ayarlar", "cfg_ver", 1)) < 4:
+			# yeni yaratık + öğretmenler birlikte
+			cfg["chaser_look"] = 3
+	elif OS.has_feature("mobile"):
+		cfg["quality"] = 0
 	elif RenderingServer.get_video_adapter_name().to_lower().contains("intel"):
 		cfg["quality"] = 1
 	# Eski sürümlerin otomatik verdiği "OyuncuNN" adları -> ana karakterin adı
@@ -490,14 +542,16 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in cfg.keys():
 		cf.set_value("ayarlar", k, cfg[k])
-	cf.set_value("ayarlar", "cfg_ver", 3)
+	cf.set_value("ayarlar", "cfg_ver", 4)
 	cf.save(SETTINGS_PATH)
 
 
 func apply_settings() -> void:
 	var mode := DisplayServer.window_get_mode()
 	var is_full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
-	if bool(cfg["fullscreen"]) and not is_full:
+	if OS.has_feature("mobile"):
+		pass   # telefonda hep tam ekran
+	elif bool(cfg["fullscreen"]) and not is_full:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not bool(cfg["fullscreen"]) and is_full:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -511,11 +565,12 @@ func apply_settings() -> void:
 		vp.scaling_3d_scale = 0.8
 	else:
 		vp.scaling_3d_scale = 1.0
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q < 2 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q < 2 and not mobil else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.msaa_3d = Viewport.MSAA_DISABLED
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q >= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
 	if world != null:
 		world.apply_quality(q)
+		world.set_parlaklik(float(cfg["bright"]))
 	if player != null:
 		player.sens_mult = float(cfg["sens"])
 		player.base_fov = float(cfg["fov"])
@@ -526,12 +581,7 @@ func apply_settings() -> void:
 # ================================================================ kovalayan resimleri
 
 func chaser_dir() -> String:
-	var base := ""
-	if OS.has_feature("editor"):
-		base = ProjectSettings.globalize_path("res://")
-	else:
-		base = OS.get_executable_path().get_base_dir()
-	return base.path_join(CHASER_FOLDER)
+	return kok_klasor().path_join(CHASER_FOLDER)
 
 
 func load_chaser_images() -> Array:
@@ -594,6 +644,7 @@ func _replace_world(seed_value: int, grid_size: int, demo: bool, dark_level: int
 	world.bottle_count = bottles
 	add_child(world)
 	world.build(seed_value, grid_size, demo, int(cfg["quality"]), dark_level, mission_count)
+	world.set_parlaklik(float(cfg["bright"]))
 
 
 func _reset_class() -> void:
@@ -847,7 +898,7 @@ func close_pause() -> void:
 	if in_class:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_fare_yakala()
 		if player != null:
 			player.enabled = true
 
@@ -886,7 +937,7 @@ func _unhandled_input(event) -> void:
 			menu.show_panel("pause")
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and menu.current == "" and not in_class:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_fare_yakala()
 
 
 # ================================================================ yerel ağda oyun bulma
@@ -1069,7 +1120,7 @@ func _level_conf(lv: int) -> Dictionary:
 	var conf := {
 		"grid": g,
 		"chasers": clampi(int(cfg["chasers"]) + (lv - 1) / 3, 1, 10),
-		"look": clampi(int(cfg["chaser_look"]), 0, 2),
+		"look": clampi(int(cfg["chaser_look"]), 0, 3),
 		"lives": LIVES_OPTIONS[clampi(int(cfg["lives_mode"]), 0, 3)],
 		"difficulty": clampi(int(cfg["difficulty"]), 0, 2),
 		"level": lv,
@@ -1197,7 +1248,7 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 			im.generate_mipmaps()
 			c.tex = ImageTexture.create_from_image(im)
 			c.teacher_kind = i % Teacher.COUNT
-		elif look == 2 and _model_monster != null:
+		elif _model_monster != null and (look == 2 or (look == 3 and i % 2 == 0)):
 			c.custom_model = _model_monster
 			c.teacher_kind = -1
 		else:
@@ -1214,7 +1265,7 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 	menu.show_panel("")
 	hud_game.visible = true
 	player.enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_fare_yakala()
 	cine.abort()
 	cine_active = false
 	_close_diary_now()
@@ -1264,6 +1315,12 @@ func _process(delta: float) -> void:
 			if c.active:
 				threats.append(c.global_position)
 		world.update_lights(delta, threats)
+		world.aydinlik(delta, in_class or cine_active)
+		if world.kesinti != _kesinti_once:
+			_kesinti_once = world.kesinti
+			if _kesinti_once and state == "play" and not in_class and not cine_active:
+				audio.sting()
+				_story_line("(Bütün ışıklar söndü.)", 3.0)
 
 	if state != "play" or get_tree().paused or player == null:
 		return
@@ -1434,7 +1491,7 @@ func _update_pee(delta: float, me_alive: bool) -> void:
 	pee_label.visible = pee_label.text != ""
 	if player.pee >= 75.0 and not _pee_warned:
 		_pee_warned = true
-		_msg("Çok sıkıştın, yavaşlıyorsun! E'ye basılı tutup işe.", 4.0)
+		_msg("Çok sıkıştın, yavaşlıyorsun! %s basılı tutup işe." % ("İŞE düğmesine" if mobil else "E'ye"), 4.0)
 	elif player.pee < 50.0:
 		_pee_warned = false
 
@@ -1611,6 +1668,8 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 func _jumpscare(c) -> void:
 	if c != null and c.tex == null and int(c.teacher_kind) >= 0:
 		_face_scare(int(c.teacher_kind), 1.0)
+	elif c != null and c.custom_model != null and _model_monster != null:
+		_monster_scare(1.0)
 	var fl := create_tween()
 	flash.color = Color(0.6, 0.0, 0.0, 0.85)
 	fl.tween_property(flash, "color", Color(0.6, 0.0, 0.0, 0.0), 1.2)
@@ -2348,7 +2407,7 @@ func _leave_class(text: String) -> void:
 	hud_game.visible = true
 	if menu.current == "":
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_fare_yakala()
 	_prev_chasing = false
 	_msg(text, 4.0)
 	_to_host("_req_return")
@@ -2545,13 +2604,13 @@ func _close_chat() -> void:
 	if state == "play" and menu.current == "" and not in_class:
 		if player != null:
 			player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_fare_yakala()
 
 
 func _input(event) -> void:
 	# Sinematik: atla
 	if cine != null and (cine.playing or cine.credits_playing):
-		if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("jump"):
+		if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("jump") or (mobil and event is InputEventScreenTouch and event.pressed):
 			cine.skip()
 			get_viewport().set_input_as_handled()
 		return
@@ -2831,12 +2890,7 @@ func _req_noise(pos: Vector3, radius: float) -> void:
 
 
 func models_dir() -> String:
-	var base := ""
-	if OS.has_feature("editor"):
-		base = ProjectSettings.globalize_path("res://")
-	else:
-		base = OS.get_executable_path().get_base_dir()
-	return base.path_join("modeller")
+	return kok_klasor().path_join("modeller")
 
 
 ## modeller/canavar.glb ve modeller/karakter.glb varsa bir kez yüklenir.
@@ -3271,7 +3325,7 @@ func _close_diary() -> void:
 		return
 	_close_diary_now()
 	if state == "play" and menu.current == "" and not in_class and not cine_active and player != null:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_fare_yakala()
 		_enable_player_soon()
 	_story_line("(Tahir sayfayı cebine koydu.)", 3.0)
 
@@ -3333,7 +3387,7 @@ func _cine_back_to_player() -> void:
 		player.cam.make_current()
 	hud_game.visible = state == "play"
 	if state == "play" and menu.current == "":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_fare_yakala()
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_enable_player_soon()
@@ -3458,7 +3512,7 @@ func _end_elif_scene() -> void:
 				hud_game.visible = true
 				if menu.current == "":
 					player.enabled = true
-					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+					_fare_yakala()
 		)
 
 
@@ -3578,7 +3632,39 @@ func _face_scare(kind: int, dur: float) -> void:
 	tw.tween_callback(h.queue_free)
 
 
-## Ara sıra koridorun ucunda bir öğretmen belirip kaybolur
+## Yaratık yakalayınca: çığlık atarak kameranın dibine atılır
+func _monster_scare(dur: float) -> void:
+	if player == null:
+		return
+	var m := _model_monster.duplicate() as Node3D
+	m.visible = true
+	player.cam.add_child(m)
+	m.rotation.y = PI
+	var bas := Vector3(0, 2.3, 0.7)
+	var sk: Skeleton3D = FX.find_skeleton(m)
+	if sk != null and sk.find_bone("head") >= 0:
+		bas = player.cam.to_local(sk.global_transform * sk.get_bone_global_rest(sk.find_bone("head")).origin)
+	var hedef := Vector3(0.0, 0.1, -0.68) - bas
+	m.position = hedef + Vector3(0, -0.25, -1.3)
+	var ap: AnimationPlayer = FX.find_anim_player(m)
+	if ap != null:
+		ap.play(FX.pick_anim(ap, ["walk"]), -1, 3.0)
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(1.0, 0.8, 0.72)
+	lt.light_energy = 1.6
+	lt.omni_range = 2.2
+	lt.position = Vector3(0.15, -0.25, 0.05)
+	player.cam.add_child(lt)
+	audio.scream()
+	var tw := create_tween()
+	tw.tween_property(m, "position", hedef, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	for k in 10:
+		tw.tween_property(m, "position", hedef + Vector3(randf_range(-0.03, 0.03), randf_range(-0.03, 0.03), randf_range(-0.02, 0.05)), dur * 0.08)
+	tw.tween_callback(m.queue_free)
+	tw.tween_callback(lt.queue_free)
+
+
+## Ara sıra koridorun ucunda yaratık ya da bir öğretmen belirip kaybolur
 func _scare_tick(delta: float, me_alive: bool) -> void:
 	if level >= MAX_LEVEL or not me_alive or player == null:
 		return
@@ -3598,8 +3684,12 @@ func _scare_tick(delta: float, me_alive: bool) -> void:
 	for dtry in [9.0, 7.0, 5.0]:
 		var to: Vector3 = from + fwd * float(dtry)
 		if _has_los(from, to):
-			var d: Dictionary = Teacher.build(randi() % Teacher.COUNT)
-			var r: Node3D = d["root"]
+			var r: Node3D
+			if _model_monster != null and randf() < 0.6:
+				r = _model_monster.duplicate() as Node3D
+				r.visible = true
+			else:
+				r = Teacher.build(randi() % Teacher.COUNT)["root"]
 			world.add_child(r)
 			r.global_position = Vector3(to.x, player.global_position.y, to.z)
 			r.rotation.y = atan2(fwd.x, fwd.z)

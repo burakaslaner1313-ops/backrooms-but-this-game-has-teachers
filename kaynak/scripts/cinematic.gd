@@ -116,7 +116,7 @@ func _ready() -> void:
 	_skip.offset_top = -48
 	_skip.offset_bottom = -20
 	_skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_skip.text = "Atla: Boşluk / Enter"
+	_skip.text = "Atla: ekrana dokun" if OS.has_feature("mobile") else "Atla: Boşluk / Enter"
 	_skip.add_theme_font_override("font", _font_sub)
 	_skip.add_theme_font_size_override("font_size", 15)
 	_skip.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))

@@ -51,7 +51,11 @@ Ayrıntılı oyun rehberi: [`oyun/OKU.txt`](oyun/OKU.txt)
 
 Oyunda hazır sahne ya da doku dosyası yok: haritalar, canavarlar, menüler ve sinematikler `scripts/` içindeki GDScript kodlarıyla oluşturuluyor.
 
+### Telefonda (Android)
+
+Proje dokunmatik kontrolleri içerir: sol taraf yürüme çubuğu (halkanın dışına itince koşar), sağ taraf bakış, sağ altta düğmeler. APK almak için Godot 4.8'de *Project → Export → Android* seçilir; ilk seferde Godot Android SDK, JDK ve export şablonlarını ister. Bilgisayarda denemek için oyunu `-- --dokunmatik` ile başlat.
+
 ## Lisanslar ve kaynaklar
 
 - Oyun motoru: [Godot Engine](https://godotengine.org) — MIT lisansı ([`oyun/GODOT_LISANS.txt`](oyun/GODOT_LISANS.txt))
-- 3D modeller (`canavar.glb`, `karakter.glb`) bu oyun için Blender'da yapıldı. Kaynakları `blender/` klasöründe; yeniden üretmek için: `pip install bpy`, sonra `python3 blender/canavar.py` ve `python3 blender/karakter.py`
+- 3D modeller (`canavar.glb`, `karakter.glb`) bu oyun için Blender'da yapıldı. Kaynakları `blender/` klasöründe; yeniden üretmek için: `pip install bpy scikit-image scipy`, sonra `python3 blender/canavar.py` ve `python3 blender/karakter.py`

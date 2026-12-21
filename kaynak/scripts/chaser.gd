@@ -48,6 +48,8 @@ func _ready() -> void:
 		_legs = d["legs"]
 	elif custom_model != null:
 		_build_custom()
+		if world != null:
+			_base_scale = clampf((float(world.wall_h) - 0.2) / 2.7, 0.75, 1.0)
 	elif tex != null:
 		_build_sprite()
 	else:
@@ -57,7 +59,7 @@ func _ready() -> void:
 	if aura:
 		var dark := OmniLight3D.new()
 		dark.light_negative = true
-		dark.light_energy = 2.0
+		dark.light_energy = 0.5 if custom_model != null else 2.0   # yaratığın yüzü seçilsin
 		dark.omni_range = 4.5
 		dark.position.y = 1.6
 		add_child(dark)

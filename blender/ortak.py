@@ -262,6 +262,8 @@ def birlestir_ve_bagla(arm_ob, ad="Govde"):
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         if kemik is None:
             yakinlik_agirliklari(ob, arm_ob)
+        elif callable(kemik):
+            kemik(ob, arm_ob)          # özel ağırlık fonksiyonu
         else:
             vg = ob.vertex_groups.new(name=kemik)
             vg.add(list(range(len(ob.data.vertices))), 1.0, "REPLACE")

@@ -5,7 +5,7 @@ extends CanvasLayer
 const ACCENT := Color(1.0, 0.84, 0.32)
 const TEXT := Color(0.96, 0.94, 0.88)
 const MUTED := Color(0.75, 0.72, 0.64)
-const VERSION := "v4.0"
+const VERSION := "v5.0"
 const Story := preload("res://scripts/story.gd")
 const Teacher := preload("res://scripts/teacher.gd")
 const RED := Color(0.85, 0.12, 0.1)
@@ -67,6 +67,7 @@ var s_name: LineEdit
 var s_sens: HSlider
 var s_fov: HSlider
 var s_vol: HSlider
+var s_bright: HSlider
 var s_quality: OptionButton
 var s_full: CheckButton
 var s_vsync: CheckButton
@@ -616,6 +617,8 @@ func _build_settings() -> void:
 	_row(g, "Görüş açısı (FOV)", s_fov)
 	s_vol = _slider(0.0, 1.0, 0.01, "volume")
 	_row(g, "Ses seviyesi", s_vol)
+	s_bright = _slider(0.6, 2.0, 0.05, "bright")
+	_row(g, "Parlaklık", s_bright)
 	s_quality = _option(["Düşük", "Orta", "Yüksek"], "quality")
 	_row(g, "Grafik kalitesi", s_quality)
 	s_full = _check("fullscreen")
@@ -635,7 +638,7 @@ func _build_settings() -> void:
 	right.add_child(g2)
 	s_mode = _option(["Klasik", "Görev Modu"], "mode")
 	_row(g2, "Oyun modu", s_mode)
-	s_look = _option(["Öğretmen canavarlar", "PNG resimler (kovalayanlar)", "3D yaratık (canavar.glb)"], "chaser_look")
+	s_look = _option(["Öğretmen canavarlar", "PNG resimler (kovalayanlar)", "3D yaratık (canavar.glb)", "Yaratık + öğretmenler"], "chaser_look")
 	_row(g2, "Kovalayan görünümü", s_look)
 	s_lives = _option(["Kapalı (sınırsız)", "1 can", "3 can", "5 can"], "lives_mode")
 	_row(g2, "Can sistemi", s_lives)
@@ -658,8 +661,9 @@ func _build_settings() -> void:
 	kt.add_theme_color_override("font_color", ACCENT)
 	var kn := _lbl(right, "PNG'ler: kovalayanlar klasörü (görünüm = PNG seçiliyse).\n3D model: modeller klasörüne canavar.glb / karakter.glb koy.", 14)
 	kn.add_theme_color_override("font_color", MUTED)
-	_btn(right, "Kovalayanlar Klasörünü Aç", func() -> void: main.open_chaser_folder())
-	_btn(right, "Masaüstüne Kısayol Oluştur", func() -> void: main.create_desktop_shortcut(true))
+	if not main.mobil:
+		_btn(right, "Kovalayanlar Klasörünü Aç", func() -> void: main.open_chaser_folder())
+		_btn(right, "Masaüstüne Kısayol Oluştur", func() -> void: main.create_desktop_shortcut(true))
 
 	var back := _btn(vb, "Kaydet ve Geri Dön", func() -> void:
 		main.save_settings()
@@ -676,6 +680,7 @@ func open_settings(back: String) -> void:
 	s_sens.set_value_no_signal(float(c["sens"]))
 	s_fov.set_value_no_signal(float(c["fov"]))
 	s_vol.set_value_no_signal(float(c["volume"]))
+	s_bright.set_value_no_signal(float(c["bright"]))
 	s_quality.select(int(c["quality"]))
 	s_full.set_pressed_no_signal(bool(c["fullscreen"]))
 	s_vsync.set_pressed_no_signal(bool(c["vsync"]))
@@ -1096,7 +1101,7 @@ func _build_pause() -> void:
 	_btn(vb, "Devam Et", func() -> void: main.close_pause())
 	_btn(vb, "Ayarlar", func() -> void: open_settings("pause"))
 	_btn(vb, "Ana Menü", func() -> void: main.leave_to_menu(""))
-	var help := _lbl(vb, "WASD hareket · Shift koş · Ctrl eğil (sessiz) · Space zıpla · F osuruk · E (basılı) işe · L fener · T sohbet", 14)
+	var help := _lbl(vb, "Sol taraf: yürü (halkanın dışına itince koş) · Sağ taraf: bak · Düğmeler sağ altta" if main.mobil else "WASD hareket · Shift koş · Ctrl eğil (sessiz) · Space zıpla · F osuruk · E (basılı) işe · L fener · T sohbet", 14)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.custom_minimum_size = Vector2(340, 0)
 	help.add_theme_color_override("font_color", MUTED)

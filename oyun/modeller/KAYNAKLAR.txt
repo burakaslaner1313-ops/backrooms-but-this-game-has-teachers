@@ -1,6 +1,6 @@
 Bu klasördeki modeller bu oyun için Blender'da (Python koduyla) yapıldı:
 
-canavar.glb  - "Küf", kambur yaratık   (blender/canavar.py)
+canavar.glb  - çenesi kopuk yaratık   (blender/canavar.py)
 karakter.glb - Tahir, çantalı öğrenci  (blender/karakter.py)
 
 İkisinde de "walk" ve "idle" animasyonları var.

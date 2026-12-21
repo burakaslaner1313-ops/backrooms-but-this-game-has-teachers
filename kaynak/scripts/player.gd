@@ -52,9 +52,9 @@ var flash: SpotLight3D
 var flash_on := true
 var flash_flicker := 0.0   # 0..1, yaratık yakınken titrer
 var flash_shadows := false
-var _flash_base := 2.6
+var _flash_base := 3.6
 var battery := 100.0          # el feneri pili (0..100), yanarken tükenir
-const BATTERY_DRAIN := 0.55   # dolu pil ~3 dakika
+const BATTERY_DRAIN := 0.4    # dolu pil ~4 dakika
 var quake := 0.0              # PTU öğretmeni yaklaşınca yer sarsılır
 var _puddle: MeshInstance3D
 
@@ -90,9 +90,9 @@ func _ready() -> void:
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.15, 0.0)
 	flash.light_color = Color(1.0, 0.95, 0.82)
-	flash.light_energy = 2.6
-	flash.spot_range = 20.0
-	flash.spot_angle = 27.0
+	flash.light_energy = 3.6
+	flash.spot_range = 17.0
+	flash.spot_angle = 25.0
 	flash.spot_attenuation = 1.2
 	flash.shadow_enabled = flash_shadows
 	cam.add_child(flash)
@@ -133,8 +133,15 @@ func _unhandled_input(event) -> void:
 	if event.is_action_pressed("flashlight"):
 		flash_on = not flash_on
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * SENS * sens_mult)
-		head.rotation.x = clampf(head.rotation.x - event.relative.y * SENS * sens_mult, -1.4, 1.4)
+		bak(event.relative)
+
+
+## Bakışı döndür (fare ya da dokunmatik)
+func bak(rel: Vector2, kat: float = 1.0) -> void:
+	if not enabled:
+		return
+	rotate_y(-rel.x * SENS * sens_mult * kat)
+	head.rotation.x = clampf(head.rotation.x - rel.y * SENS * sens_mult * kat, -1.4, 1.4)
 
 
 func _physics_process(delta: float) -> void:

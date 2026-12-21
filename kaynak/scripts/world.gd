@@ -64,7 +64,6 @@ var bottle_count := 6
 var corridor := false
 var hides: Array = []   # [merkez, yarı_x, yarı_z] masa altı saklanma alanları
 var _walls_body: StaticBody3D
-var _wall_st: SurfaceTool
 
 # Görev modu
 var fuses: Array = []
@@ -89,12 +88,19 @@ var extra_open := 0.38
 var pillars := false
 var th: Dictionary = {}
 
+const PANEL_GUC := 1.7
+const PARCA := 2.0 * CELL        # duvar/zemin parça boyu: her parçaya az lamba düşer (mobil sınırı 8)
+var kesinti := false             # elektrik kesintisi: bütün lambalar söner
+var _kesinti_t := 50.0
+var _aydin := 0.0
+var _parcalar := {}
+
 
 ## dark_level: 0 (menü) .. 5 (en karanlık katman)
 func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_level: int = 1, mission_count: int = 0) -> void:
-	broken_chance = minf(0.35 + 0.035 * dark_level, 0.72)
-	flicker_chance = 0.16 + 0.015 * dark_level
-	ambient_energy = maxf(0.09 - 0.006 * dark_level, 0.03)
+	broken_chance = minf(0.55 + 0.03 * dark_level, 0.85)
+	flicker_chance = 0.24 + 0.02 * dark_level
+	ambient_energy = maxf(0.026 - 0.002 * dark_level, 0.008)
 	theme_id = clampi(dark_level, 1, 10)
 	th = _theme(theme_id)
 	theme_name = str(th["name"])
@@ -105,7 +111,7 @@ func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_le
 	if corridor:
 		broken_chance = 0.04
 		flicker_chance = 0.12
-		ambient_energy = 0.1
+		ambient_energy = 0.05
 	grid = grid_size
 	demo = is_demo
 	rng.seed = seed_value
@@ -387,7 +393,7 @@ func _make_materials() -> void:
 	panel_mat.albedo_color = Color(1, 1, 0.95)
 	panel_mat.emission_enabled = true
 	panel_mat.emission = th["panel"]
-	panel_mat.emission_energy_multiplier = 3.0
+	panel_mat.emission_energy_multiplier = PANEL_GUC
 	dark_panel_mat = StandardMaterial3D.new()
 	dark_panel_mat.albedo_color = Color(0.35, 0.33, 0.28)
 
@@ -401,37 +407,64 @@ func _add_wall(center: Vector3, size: Vector3) -> void:
 	col.shape = shape
 	col.position = center
 	_walls_body.add_child(col)
-	var bm := BoxMesh.new()
-	bm.size = size
-	_wall_st.append_from(bm, 0, Transform3D(Basis(), center))
+	# görüntü PARCA boyunda bölünür (desen dünya konumundan geldiği için ek yeri görünmez)
+	var a := center - size * 0.5
+	var b := center + size * 0.5
+	for ix in range(floori(a.x / PARCA), ceili(b.x / PARCA)):
+		for iz in range(floori(a.z / PARCA), ceili(b.z / PARCA)):
+			var x0 := maxf(a.x, ix * PARCA)
+			var x1 := minf(b.x, (ix + 1) * PARCA)
+			var z0 := maxf(a.z, iz * PARCA)
+			var z1 := minf(b.z, (iz + 1) * PARCA)
+			if x1 - x0 < 0.001 or z1 - z0 < 0.001:
+				continue
+			var key := Vector2i(ix, iz)
+			if not _parcalar.has(key):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				_parcalar[key] = st
+			var bm := BoxMesh.new()
+			bm.size = Vector3(x1 - x0, size.y, z1 - z0)
+			_parcalar[key].append_from(bm, 0, Transform3D(Basis(), Vector3((x0 + x1) * 0.5, center.y, (z0 + z1) * 0.5)))
 
 
 func _begin_walls() -> void:
 	_walls_body = StaticBody3D.new()
 	add_child(_walls_body)
-	_wall_st = SurfaceTool.new()
-	_wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_parcalar.clear()
 
 
 func _end_walls() -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = _wall_st.commit()
-	mi.material_override = wall_mat
-	add_child(mi)
-	_wall_st = null
+	for key in _parcalar:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _parcalar[key].commit()
+		mi.material_override = wall_mat
+		add_child(mi)
+	_parcalar.clear()
+
+
+## Zemin / tavan: PARCA boyunda karelere bölünmüş düzlem
+func _duzlem(size: float, y: float, ters: bool, m: Material) -> void:
+	var n := ceili(size / PARCA)
+	for ix in n:
+		for iz in n:
+			var w := minf(PARCA, size - ix * PARCA)
+			var d := minf(PARCA, size - iz * PARCA)
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(w, d)
+			pm.flip_faces = ters
+			var mi := MeshInstance3D.new()
+			mi.mesh = pm
+			mi.material_override = m
+			mi.position = Vector3(ix * PARCA + w * 0.5, y, iz * PARCA + d * 0.5)
+			add_child(mi)
 
 
 func _build_level() -> void:
 	var size := grid * CELL
 	var center := Vector3(size * 0.5, 0.0, size * 0.5)
 
-	var floor_mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(size, size)
-	floor_mi.mesh = pm
-	floor_mi.material_override = floor_mat
-	floor_mi.position = center
-	add_child(floor_mi)
+	_duzlem(size, 0.0, false, floor_mat)
 	var fb := StaticBody3D.new()
 	var fc := CollisionShape3D.new()
 	var fs := BoxShape3D.new()
@@ -441,14 +474,7 @@ func _build_level() -> void:
 	fb.position = center + Vector3(0, -0.5, 0)
 	add_child(fb)
 
-	var ceil_mi := MeshInstance3D.new()
-	var cm := PlaneMesh.new()
-	cm.size = Vector2(size, size)
-	cm.flip_faces = true
-	ceil_mi.mesh = cm
-	ceil_mi.material_override = ceil_mat
-	ceil_mi.position = center + Vector3(0, wall_h, 0)
-	add_child(ceil_mi)
+	_duzlem(size, wall_h, true, ceil_mat)
 
 	_begin_walls()
 	_add_wall(Vector3(size * 0.5, wall_h * 0.5, 0.0), Vector3(size + WALL_T, wall_h, WALL_T))
@@ -509,8 +535,8 @@ func _build_level() -> void:
 				var l := OmniLight3D.new()
 				l.position = pos + Vector3(0, -0.3, 0)
 				l.light_color = th["light"]
-				l.light_energy = float(th["light_energy"]) * 0.8
-				l.omni_range = 7.0
+				l.light_energy = float(th["light_energy"]) * 0.62
+				l.omni_range = 6.0
 				l.omni_attenuation = 1.2
 				l.shadow_enabled = false
 				l.distance_fade_enabled = true
@@ -543,7 +569,7 @@ func _multimesh(mesh: Mesh, mat: Material, positions: Array) -> void:
 func _setup_environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = th["bg"]
+	env.background_color = Color(th["bg"]) * 0.3
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = th["ambient"]
 	env.ambient_light_energy = ambient_energy
@@ -553,12 +579,39 @@ func _setup_environment() -> void:
 	env.glow_bloom = 0.08
 	env.ssao_enabled = true
 	env.fog_enabled = true
-	env.fog_light_color = th["fog"]
-	env.fog_density = float(th["fog_d"]) + 0.012
+	env.fog_light_color = Color(th["fog"]) * _sis_renk()
+	env.fog_density = _sis_yogunluk()
 	env.tonemap_exposure = 0.85
+	# soluk, sert kontrastlı görüntü
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 0.78
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+
+
+func _sis_renk() -> float:
+	return 0.5 if corridor else 0.16
+
+
+func _sis_yogunluk() -> float:
+	return float(th["fog_d"]) + (0.012 if corridor else 0.035)
+
+
+func set_parlaklik(p: float) -> void:
+	if env != null:
+		env.tonemap_exposure = 0.85 * p
+
+
+## Sınıfta, bahçede ve sinematiklerde normal ışık; labirentte karanlık
+func aydinlik(delta: float, on: bool) -> void:
+	if env == null:
+		return
+	_aydin = move_toward(_aydin, 1.0 if on else 0.0, delta * 4.0)
+	env.ambient_light_energy = lerpf(ambient_energy, 0.085, _aydin)
+	env.fog_density = lerpf(_sis_yogunluk(), 0.02, _aydin)
+	env.fog_light_color = Color(th["fog"]) * lerpf(_sis_renk(), 1.0, _aydin)
 
 
 func apply_quality(q: int) -> void:
@@ -774,11 +827,21 @@ func remove_bottle(i: int) -> void:
 
 func _set_light(d: Dictionary, on: bool) -> void:
 	d["light"].visible = on
-	d["mat"].emission_energy_multiplier = 3.0 if on else 0.05
+	d["mat"].emission_energy_multiplier = PANEL_GUC if on else 0.03
 
 
 ## threats: aktif kovalayanların konumları (yakınlarındaki lambalar çıldırır)
 func update_lights(delta: float, threats: Array) -> void:
+	if not demo and not corridor:
+		_kesinti_t -= delta
+		if _kesinti_t <= 0.0:
+			kesinti = not kesinti
+			_kesinti_t = fx_rng.randf_range(5.0, 10.0) if kesinti else fx_rng.randf_range(55.0, 110.0)
+			panel_mat.emission_energy_multiplier = 0.03 if kesinti else PANEL_GUC
+			for d in lights:
+				_set_light(d, not kesinti and bool(d["on"]))
+		if kesinti:
+			return
 	for d in lights:
 		var p: Vector3 = d["pos"]
 		var near := false

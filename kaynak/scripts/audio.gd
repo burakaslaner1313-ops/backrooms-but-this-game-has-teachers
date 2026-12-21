@@ -84,7 +84,7 @@ func _setup_samples() -> void:
 	if OS.has_feature("editor"):
 		user_dir = ProjectSettings.globalize_path("res://").path_join("sesler")
 	else:
-		user_dir = OS.get_executable_path().get_base_dir().path_join("sesler")
+		user_dir = (OS.get_user_data_dir() if OS.has_feature("mobile") else OS.get_executable_path().get_base_dir()).path_join("sesler")
 	DirAccess.make_dir_recursive_absolute(user_dir)
 
 	var uf := _load_user(user_dir, "osuruk")
