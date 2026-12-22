@@ -5,11 +5,13 @@ extends CanvasLayer
 const ACCENT := Color(1.0, 0.84, 0.32)
 const TEXT := Color(0.96, 0.94, 0.88)
 const MUTED := Color(0.75, 0.72, 0.64)
-const VERSION := "v5.0"
+const VERSION := "v6.0"
 const Story := preload("res://scripts/story.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
 const Teacher := preload("res://scripts/teacher.gd")
+const Ayarlar := preload("res://scripts/ayarlar.gd")
+const Kartlar := preload("res://scripts/kartlar.gd")
 const RED := Color(0.85, 0.12, 0.1)
 
 var main
@@ -46,40 +48,30 @@ var rec_dot: Panel
 var rec_time: Label
 var title_bar: ColorRect
 var journal_count: Label
-var journal_btns: Array = []
-var file_btns: Array = []
 var ach_btn: Button
 var slot_btns: Array = []
 var slot_title: Label
 var slot_hint: Label
 var slots_new := true
-var ach_list: VBoxContainer
 var ach_count: Label
 var page_title: Label
 var page_sub: Label
 var page_body: Label
 var _page_tw: Tween
-var s_cine: CheckButton
 var _tip_t := 0.0
 var _tip_i := 0
 var _rec_t := 0.0
 var font_hand: Font
+var ayar
+var _gun_sekme: Array = []
+var _gun_izgara: GridContainer
+var _gun_no := 0
+var _ach_sekme: Array = []
+var _ach_izgara: GridContainer
+var _ach_cubuk: ProgressBar
+var _ach_no := 0
+var pause_help: Label
 
-var s_name: LineEdit
-var s_sens: HSlider
-var s_fov: HSlider
-var s_vol: HSlider
-var s_bright: HSlider
-var s_quality: OptionButton
-var s_full: CheckButton
-var s_vsync: CheckButton
-var s_chasers: SpinBox
-var s_diff: OptionButton
-var s_map: OptionButton
-var s_lives: OptionButton
-var s_mode: OptionButton
-var s_fps: CheckButton
-var s_look: OptionButton
 var lobby_mode: OptionButton
 
 var _settings_back := "main"
@@ -129,9 +121,9 @@ func _make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font_ui
 	t.default_font_size = 19
-	var n := _btn3d(Color(0.17, 0.15, 0.08), Color(0.07, 0.06, 0.03), 5, 0)
-	var h := _btn3d(Color(0.34, 0.28, 0.1), Color(0.55, 0.4, 0.06), 5, 0)
-	var p := _btn3d(Color(0.5, 0.42, 0.14), Color(0.55, 0.4, 0.06), 1, 4)
+	var n := _btn3d(Color(1, 1, 1, 0.055), Color(1, 1, 1, 0.1), 5, 0)
+	var h := _btn3d(Color(ACCENT, 0.16), Color(ACCENT, 0.8), 5, 0)
+	var p := _btn3d(Color(ACCENT, 0.3), ACCENT, 1, 4)
 	for sbx in [n, h, p]:
 		sbx.content_margin_left = 14
 		sbx.content_margin_right = 14
@@ -275,9 +267,13 @@ func _menu_btn(parent: Control, text: String, cb: Callable) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(0, 60)
 	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_stylebox_override("normal", _btn3d(Color(0.17, 0.15, 0.08), Color(0.07, 0.06, 0.03), 7, 0))
-	b.add_theme_stylebox_override("hover", _btn3d(Color(0.36, 0.3, 0.1), Color(0.55, 0.4, 0.06), 7, 0))
-	b.add_theme_stylebox_override("pressed", _btn3d(Color(0.5, 0.42, 0.14), Color(0.55, 0.4, 0.06), 2, 5))
+	for d in [["normal", 0.0, 0], ["hover", 0.13, 3], ["pressed", 0.25, 3]]:
+		var sb := _btn3d(Color(ACCENT, d[1]), ACCENT, 0, 0)
+		sb.set_border_width_all(0)
+		sb.border_width_left = d[2]
+		sb.set_corner_radius_all(2)
+		sb.content_margin_left = 14 + 8 * d[2] / 3
+		b.add_theme_stylebox_override(d[0], sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", TEXT)
 	b.add_theme_color_override("font_hover_color", ACCENT)
@@ -290,23 +286,17 @@ func _menu_btn(parent: Control, text: String, cb: Callable) -> Button:
 	return b
 
 
-## 3 boyutlu tuş görünümü: alt kenar kalın (tuşun yüksekliği), gölge, basınca içeri çöker.
-func _btn3d(bg: Color, edge: Color, depth: int, press_shift: int) -> StyleBoxFlat:
+## Düz, ince kenarlı düğme
+func _btn3d(bg: Color, edge: Color, _depth: int, _press_shift: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = edge
-	sb.border_width_bottom = depth
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_width_top = 1
-	sb.set_corner_radius_all(9)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(8)
 	sb.content_margin_left = 24
 	sb.content_margin_right = 18
-	sb.content_margin_top = 8 + press_shift
+	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(0, 6 - press_shift)
 	sb.anti_aliasing = true
 	return sb
 
@@ -589,106 +579,24 @@ func _build_missing_poster(root: Control) -> void:
 # ---------------------------------------------------------------- ayarlar
 
 func _build_settings() -> void:
-	var vb := _make_panel("settings", 980)
+	var vb := _make_panel("settings", 960)
 	_title(vb, "AYARLAR")
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 40)
-	vb.add_child(hb)
+	ayar = Ayarlar.new()
+	ayar.main = main
+	vb.add_child(ayar)
+	ayar.kur()
+	_btn(vb, "Kaydet ve geri dön", _ayar_bitir)
 
-	var left := VBoxContainer.new()
-	hb.add_child(left)
-	var lt := _lbl(left, "GÖRÜNTÜ VE KONTROL", 14)
-	lt.add_theme_color_override("font_color", ACCENT)
-	var g := _grid()
-	left.add_child(g)
-	s_name = LineEdit.new()
-	s_name.max_length = 16
-	s_name.text_changed.connect(func(t: String) -> void:
-		main.cfg["name"] = t
-		refresh_name()
-	)
-	_row(g, "Oyuncu adı", s_name)
-	s_sens = _slider(0.2, 3.0, 0.05, "sens")
-	_row(g, "Fare hassasiyeti", s_sens)
-	s_fov = _slider(60, 110, 1, "fov")
-	_row(g, "Görüş açısı (FOV)", s_fov)
-	s_vol = _slider(0.0, 1.0, 0.01, "volume")
-	_row(g, "Ses seviyesi", s_vol)
-	s_bright = _slider(0.6, 2.0, 0.05, "bright")
-	_row(g, "Parlaklık", s_bright)
-	s_quality = _option(["Düşük", "Orta", "Yüksek", "Ultra"], "quality")
-	_row(g, "Grafik kalitesi", s_quality)
-	s_full = _check("fullscreen")
-	_row(g, "Tam ekran", s_full)
-	s_vsync = _check("vsync")
-	_row(g, "VSync", s_vsync)
-	s_fps = _check("show_fps")
-	_row(g, "FPS göstergesi", s_fps)
-	s_cine = _check("cinematics")
-	_row(g, "Sinematik sahneler", s_cine)
 
-	var right := VBoxContainer.new()
-	hb.add_child(right)
-	var rt := _lbl(right, "OYUN (tek oyuncu ve host için)", 14)
-	rt.add_theme_color_override("font_color", ACCENT)
-	var g2 := _grid()
-	right.add_child(g2)
-	s_mode = _option(["Klasik", "Görev Modu"], "mode")
-	_row(g2, "Oyun modu", s_mode)
-	s_look = _option(["Öğretmen canavarlar", "PNG resimler (kovalayanlar)", "3D yaratık (canavar.glb)", "Yaratık + öğretmenler"], "chaser_look")
-	_row(g2, "Kovalayan görünümü", s_look)
-	s_lives = _option(["Kapalı (sınırsız)", "1 can", "3 can", "5 can"], "lives_mode")
-	_row(g2, "Can sistemi", s_lives)
-	s_diff = _option(["Kolay", "Normal", "Zor"], "difficulty")
-	_row(g2, "Zorluk", s_diff)
-	s_chasers = SpinBox.new()
-	s_chasers.min_value = 1
-	s_chasers.max_value = 8
-	s_chasers.step = 1
-	s_chasers.value_changed.connect(func(v: float) -> void: main.cfg["chasers"] = int(v))
-	_row(g2, "Başlangıç kovalayan", s_chasers)
-	s_map = _option(["Küçük", "Orta", "Büyük"], "map_size")
-	_row(g2, "Harita boyutu", s_map)
-	var note := _lbl(right, "Zorluk her katmanda biraz artar.", 14)
-	note.add_theme_color_override("font_color", MUTED)
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 8)
-	right.add_child(sp)
-	var kt := _lbl(right, "KOVALAYAN RESİMLERİ", 14)
-	kt.add_theme_color_override("font_color", ACCENT)
-	var kn := _lbl(right, "PNG'ler: kovalayanlar klasörü (görünüm = PNG seçiliyse).\n3D model: modeller klasörüne canavar.glb / karakter.glb koy.", 14)
-	kn.add_theme_color_override("font_color", MUTED)
-	if not main.mobil:
-		_btn(right, "Kovalayanlar Klasörünü Aç", func() -> void: main.open_chaser_folder())
-		_btn(right, "Masaüstüne Kısayol Oluştur", func() -> void: main.create_desktop_shortcut(true))
-
-	var back := _btn(vb, "Kaydet ve Geri Dön", func() -> void:
-		main.save_settings()
-		main._update_info()
-		show_panel(_settings_back)
-	)
-	back.custom_minimum_size = Vector2(0, 48)
+func _ayar_bitir() -> void:
+	main.save_settings()
+	main._update_info()
+	show_panel(_settings_back)
 
 
 func open_settings(back: String) -> void:
 	_settings_back = back
-	var c: Dictionary = main.cfg
-	s_name.text = str(c["name"])
-	s_sens.set_value_no_signal(float(c["sens"]))
-	s_fov.set_value_no_signal(float(c["fov"]))
-	s_vol.set_value_no_signal(float(c["volume"]))
-	s_bright.set_value_no_signal(float(c["bright"]))
-	s_quality.select(int(c["quality"]))
-	s_full.set_pressed_no_signal(bool(c["fullscreen"]))
-	s_vsync.set_pressed_no_signal(bool(c["vsync"]))
-	s_chasers.set_value_no_signal(float(c["chasers"]))
-	s_diff.select(int(c["difficulty"]))
-	s_map.select(int(c["map_size"]))
-	s_lives.select(int(c["lives_mode"]))
-	s_mode.select(int(c["mode"]))
-	s_look.select(int(c["chaser_look"]))
-	s_fps.set_pressed_no_signal(bool(c["show_fps"]))
-	s_cine.set_pressed_no_signal(bool(c["cinematics"]))
+	ayar.ac(0)
 	show_panel("settings")
 
 
@@ -811,8 +719,8 @@ func _build_lobby() -> void:
 	lobby_wait = _lbl(bh, "Host'un oyunu başlatması bekleniyor...", 16, true)
 	lobby_wait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lobby_mode = OptionButton.new()
-	lobby_mode.add_item("Klasik")
-	lobby_mode.add_item("Görev Modu")
+	for ad in ["Hikaye", "Sadece Kaç", "Kâbus"]:
+		lobby_mode.add_item(ad)
 	lobby_mode.custom_minimum_size = Vector2(150, 44)
 	lobby_mode.item_selected.connect(func(i: int) -> void:
 		main.cfg["mode"] = i
@@ -850,83 +758,107 @@ func set_lobby(is_host: bool, names: Array, info: String) -> void:
 	lobby_wait.visible = not is_host
 	lobby_fw.visible = is_host
 	lobby_mode.visible = is_host
-	lobby_mode.select(int(main.cfg["mode"]))
+	lobby_mode.select(clampi(int(main.cfg["mode"]), 0, 2))
 
 
 # ---------------------------------------------------------------- diğer paneller
 
 func _build_mode() -> void:
-	var vb := _make_panel("mode", 560)
-	_title(vb, "OYUN MODU SEÇ")
-	_btn(vb, "Klasik Mod", func() -> void: main.start_single(0))
-	var d1 := _lbl(vb, "10 katmanda yeşil EXIT kapısını bul ve kaç.", 15)
-	d1.add_theme_color_override("font_color", MUTED)
-	_btn(vb, "Görev Modu", func() -> void: main.start_single(1))
-	var d2 := _lbl(vb, "Her katmanda sigortaları topla, sigorta kutusunu çalıştır; ancak o zaman çıkış kapısının kilidi açılır.", 15)
-	d2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d2.custom_minimum_size = Vector2(500, 0)
-	d2.add_theme_color_override("font_color", MUTED)
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 6)
-	vb.add_child(sp)
-	_btn(vb, "Geri", func() -> void: show_panel("main"))
+	var vb := _make_panel("mode", 700)
+	_title(vb, "OYUN MODU")
+	for m in [["Hikaye", "Görevler, sınavlar, belgeler ve beş farklı son. İlk kez oynuyorsan bunu seç.", "sayfa", 0],
+			["Sadece Kaç", "Görev yok, bütün kapılar açık. Çıkışı bul ve koş.", "kos", 1],
+			["Kâbus", "Tek can, fazladan bir kovalayan, daha hızlı tükenen akıl ve fener.", "kafatasi", 2]]:
+		var no: int = m[3]
+		vb.add_child(Kartlar.kart(Vector2(700, 88), m[2], m[0], m[1], true, func() -> void: main.start_single(no)))
+	_btn(vb, "Geri", func() -> void: open_slots(true))
 
+
+# ---------------------------------------------------------------- günlük: sayfalar, dosyalar, belgeler, sonlar
 
 func _build_journal() -> void:
-	var vb := _make_panel("journal", 660)
+	var vb := _make_panel("journal", 940)
 	_title(vb, "ELİF'İN GÜNLÜĞÜ")
-	journal_count = _lbl(vb, "", 15)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	vb.add_child(h)
+	for i in 4:
+		_gun_sekme.append(Ayarlar.sekme_dugme(h, "", func() -> void: _gunluk_sayfa(i)))
+	_gun_izgara = Kartlar.izgara(vb, 3, Vector2(900, 380))
+	journal_count = _lbl(vb, "", 14)
 	journal_count.add_theme_color_override("font_color", MUTED)
-	var g := GridContainer.new()
-	g.columns = 3
-	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 10)
-	vb.add_child(g)
-	for k in Story.PAGE_COUNT:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(196, 54)
-		var idx := k
-		b.pressed.connect(func() -> void: open_page(idx))
-		g.add_child(b)
-		journal_btns.append(b)
-	var ft := _lbl(vb, "ÖĞRETMEN DOSYALARI", 16)
-	ft.add_theme_color_override("font_color", ACCENT)
-	var g2 := GridContainer.new()
-	g2.columns = 3
-	g2.add_theme_constant_override("h_separation", 10)
-	g2.add_theme_constant_override("v_separation", 10)
-	vb.add_child(g2)
-	for k in Teacher.COUNT:
-		var fb := Button.new()
-		fb.custom_minimum_size = Vector2(196, 42)
-		var kk := k
-		fb.pressed.connect(func() -> void: open_file(kk))
-		g2.add_child(fb)
-		file_btns.append(fb)
-	var hint := _lbl(vb, "Sayfalar katmanlarda yerde parlayan kağıtlardır. Dosyaları, bir öğretmenin dersinden çıkınca bulursun.", 14)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(600, 0)
-	hint.add_theme_color_override("font_color", MUTED)
 	_btn(vb, "Geri", func() -> void: show_panel("main"))
 
 
 func open_journal() -> void:
-	var pages: Array = main.cfg.get("pages", [])
-	journal_count.text = "Bulunan sayfalar: %d / %d" % [pages.size(), Story.PAGE_COUNT]
-	for k in journal_btns.size():
-		var b: Button = journal_btns[k]
-		if pages.has(k):
-			b.text = "%d. %s\nKatman %s" % [k + 1, str(Story.PAGE_TITLES[k]), main.level_name(k + 1)]
-			b.disabled = false
-		else:
-			b.text = "%d. ???\nKatman %s" % [k + 1, main.level_name(k + 1)]
-			b.disabled = true
-	var files: Array = main.cfg.get("files", [])
-	for k in file_btns.size():
-		var fb: Button = file_btns[k]
-		fb.text = str(Story.FILE_TITLES[k]) if files.has(k) else "???"
-		fb.disabled = not files.has(k)
+	_gunluk_sayfa(_gun_no)
 	show_panel("journal")
+
+
+func _gunluk_sayfa(no: int) -> void:
+	_gun_no = no
+	var c: Dictionary = main.cfg
+	var bul := [c.get("pages", []), c.get("files", []), c.get("belgeler", []), c.get("sonlar", [])]
+	var top := [Story.PAGE_COUNT, Teacher.COUNT, Story.BELGELER.size(), Story.SONLAR.size()]
+	for i in 4:
+		_gun_sekme[i].text = "%s  %d/%d" % [["GÜNLÜK", "ÖĞRETMENLER", "BELGELER", "SONLAR"][i], (bul[i] as Array).size(), top[i]]
+		_gun_sekme[i].set_pressed_no_signal(i == no)
+	for ch in _gun_izgara.get_children():
+		ch.queue_free()
+	var boy := Vector2(293, 82)
+	for k in top[no]:
+		var on: bool = (bul[no] as Array).has(Story.SONLAR[k][0] if no == 3 else k)
+		var ad := "???"
+		var alt := ""
+		var sim := "sayfa"
+		var cb := Callable()
+		match no:
+			0:
+				alt = "Katman %s" % main.level_name(k + 1)
+				if on:
+					ad = "%d. %s" % [k + 1, Story.PAGE_TITLES[k]]
+					cb = open_page.bind(k)
+			1:
+				alt = "Dersinden çıkınca bulunur."
+				sim = "zil"
+				if on:
+					ad = str(Story.FILE_TITLES[k])
+					alt = "Öğretmen dosyası"
+					cb = open_file.bind(k)
+			2:
+				alt = "Çekmecelerde, dolaplarda."
+				if on:
+					ad = str(Story.BELGE_BASLIK[k])
+					alt = str(Story.BELGELER[k]).replace("\n", " ").left(60) + "..."
+					cb = open_belge.bind(k)
+			3:
+				alt = str(Story.SONLAR[k][2])
+				sim = "kapi"
+				if on:
+					ad = str(Story.SONLAR[k][1])
+		_gun_izgara.add_child(Kartlar.kart(boy, sim, ad, alt, on, cb))
+	journal_count.text = ["Sayfalar katmanlarda yerde parlayan kağıtlardır.", "Bütün sayfalar ve beş dosya, son kapıda yeni bir seçenek açar.", "Her çekmeceyi karıştır.", "Seçim, son koridordaki kapının önünde yapılır. Biri hariç."][no]
+
+
+func open_belge(k: int) -> void:
+	_kagit(str(Story.BELGE_BASLIK[k]), "Belge %d / %d" % [k + 1, Story.BELGELER.size()], str(Story.BELGELER[k]), Yazi.daktilo(), 18, false)
+
+
+func _kagit(baslik: String, alt: String, govde: String, yazi: Font, boy: int, yaz: bool) -> void:
+	page_title.text = baslik
+	page_sub.text = alt
+	page_body.text = govde
+	page_body.add_theme_font_override("font", yazi)
+	page_body.add_theme_font_size_override("font_size", boy)
+	page_body.add_theme_color_override("font_color", Color(0.12, 0.15, 0.38) if yaz else Color(0.13, 0.11, 0.1))
+	if _page_tw != null and _page_tw.is_valid():
+		_page_tw.kill()
+	page_body.visible_ratio = 1.0
+	if yaz:
+		page_body.visible_ratio = 0.0
+		_page_tw = create_tween()
+		_page_tw.tween_property(page_body, "visible_ratio", 1.0, maxf(1.5, float(govde.length()) / 60.0))
+	show_panel("page")
 
 
 func _build_page() -> void:
@@ -969,28 +901,19 @@ func _build_page() -> void:
 	page_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page_body.custom_minimum_size = Vector2(570, 0)
 	vb.add_child(page_body)
-	_btn(vb, "Günlüğe Dön", func() -> void: open_journal())
+	var gd := _btn(vb, "Günlüğe Dön", func() -> void: open_journal())
+	for d in [["normal", 0.08], ["hover", 0.2], ["pressed", 0.3]]:
+		gd.add_theme_stylebox_override(d[0], _btn3d(Color(0.25, 0.17, 0.08, d[1]), Color(0.3, 0.2, 0.1, 0.5), 0, 0))
+	for d in ["font_color", "font_hover_color", "font_pressed_color"]:
+		gd.add_theme_color_override(d, Color(0.22, 0.15, 0.1))
 
 
 func open_file(kind: int) -> void:
-	page_title.text = "Öğretmen Dosyası  —  %s" % str(Story.FILE_TITLES[kind])
-	page_sub.text = "Dosya %d / %d" % [kind + 1, Teacher.COUNT]
-	page_body.text = str(Story.TEACHER_FILES[kind])
-	page_body.visible_ratio = 1.0
-	show_panel("page")
+	_kagit("Öğretmen Dosyası  —  %s" % str(Story.FILE_TITLES[kind]), "Dosya %d / %d" % [kind + 1, Teacher.COUNT], str(Story.TEACHER_FILES[kind]), Yazi.daktilo(), 18, false)
 
 
 func open_page(idx: int) -> void:
-	page_title.text = "Elif'in Günlüğü  —  %s" % str(Story.PAGE_TITLES[idx])
-	page_sub.text = "Sayfa %d / %d    ·    Katman %s" % [idx + 1, Story.PAGE_COUNT, main.level_name(idx + 1)]
-	var body := str(Story.PAGES[idx])
-	page_body.text = body
-	page_body.visible_ratio = 0.0
-	show_panel("page")
-	if _page_tw != null and _page_tw.is_valid():
-		_page_tw.kill()
-	_page_tw = create_tween()
-	_page_tw.tween_property(page_body, "visible_ratio", 1.0, maxf(1.5, float(body.length()) / 60.0))
+	_kagit("Elif'in Günlüğü  —  %s" % str(Story.PAGE_TITLES[idx]), "Sayfa %d / %d    ·    Katman %s" % [idx + 1, Story.PAGE_COUNT, main.level_name(idx + 1)], str(Story.PAGES[idx]), font_hand, 23, true)
 
 
 ## Esc ile bir önceki menüye dön
@@ -999,6 +922,8 @@ func back() -> void:
 		open_journal()
 	elif current == "mode":
 		open_slots(true)
+	elif current == "settings":
+		_ayar_bitir()
 	elif current == "journal" or current == "slots" or current == "ach":
 		show_panel("main")
 
@@ -1027,7 +952,7 @@ func open_slots(new_game: bool) -> void:
 	slots_new = new_game
 	slot_title.text = "YENİ OYUN  ·  KAYIT YUVASI SEÇ" if new_game else "DEVAM ET  ·  KAYIT SEÇ"
 	slot_hint.text = "Oyunun kaydedileceği yuvayı seç. Dolu bir yuvayı seçersen eski kayıt silinir." if new_game else "Devam etmek istediğin kaydı seç."
-	var mode_names := ["Klasik", "Görev Modu"]
+	var mode_names := ["Hikaye", "Sadece Kaç", "Kâbus"]
 	for i in 3:
 		var b: Button = slot_btns[i]
 		var d: Dictionary = main.slot_info(i)
@@ -1039,7 +964,7 @@ func open_slots(new_game: bool) -> void:
 			var dt := str(d.get("date", "")).replace("T", " ")
 			if dt.length() > 16:
 				dt = dt.substr(0, 16)
-			b.text = "KAYIT %d%s\n%s  ·  %s  ·  %s" % [i + 1, ("   (üzerine yazılır)" if new_game else ""), lvtxt, mode_names[clampi(int(d.get("mode", 0)), 0, 1)], dt]
+			b.text = "KAYIT %d%s\n%s  ·  %s  ·  %s" % [i + 1, ("   (üzerine yazılır)" if new_game else ""), lvtxt, mode_names[clampi(int(d.get("mode", 0)), 0, 2)], dt]
 			b.disabled = false
 	show_panel("slots")
 
@@ -1055,34 +980,67 @@ func _slot_pressed(i: int) -> void:
 # ---------------------------------------------------------------- başarımlar
 
 func _build_ach() -> void:
-	var vb := _make_panel("ach", 640)
-	_title(vb, "BAŞARIMLAR")
-	ach_count = _lbl(vb, "", 15)
-	ach_count.add_theme_color_override("font_color", MUTED)
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(600, 430)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
-	ach_list = VBoxContainer.new()
-	ach_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ach_list.add_theme_constant_override("separation", 6)
-	sc.add_child(ach_list)
+	var vb := _make_panel("ach", 1010)
+	var h := HBoxContainer.new()
+	vb.add_child(h)
+	_title(h, "BAŞARIMLAR").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ach_count = _lbl(h, "", 26)
+	ach_count.add_theme_font_override("font", font_bold)
+	_ach_cubuk = ProgressBar.new()
+	_ach_cubuk.show_percentage = false
+	_ach_cubuk.custom_minimum_size = Vector2(0, 6)
+	_ach_cubuk.add_theme_stylebox_override("background", _flat(Color(1, 1, 1, 0.1), 3, 0))
+	_ach_cubuk.add_theme_stylebox_override("fill", _flat(ACCENT, 3, 0))
+	vb.add_child(_ach_cubuk)
+	var t := HBoxContainer.new()
+	t.add_theme_constant_override("separation", 6)
+	vb.add_child(t)
+	for i in ACH_TUR.size():
+		_ach_sekme.append(Ayarlar.sekme_dugme(t, "", func() -> void: _ach_sayfa(i)))
+	_ach_izgara = Kartlar.izgara(vb, 3, Vector2(970, 370))
 	_btn(vb, "Geri", func() -> void: show_panel("main"))
 
 
+const ACH_TUR := ["Tümü", "Hikaye", "Keşif", "Hayatta kalma", "Okul", "Eğlence"]
+
+
 func open_ach() -> void:
-	for ch in ach_list.get_children():
-		ch.queue_free()
-	var got: Array = main.cfg.get("ach", [])
-	ach_count.text = "Açılan: %d / %d" % [got.size(), Story.ACH.size()]
-	for a in Story.ACH:
-		var on: bool = got.has(str(a[0]))
-		var row := Label.new()
-		row.text = ("[AÇIK]  " if on else "[KİLİTLİ]  ") + str(a[1]) + "\n      " + str(a[2])
-		row.add_theme_font_size_override("font_size", 16)
-		row.add_theme_color_override("font_color", ACCENT if on else Color(0.6, 0.6, 0.58))
-		ach_list.add_child(row)
+	_ach_sayfa(0)
 	show_panel("ach")
+
+
+func _ach_sayfa(no: int) -> void:
+	_ach_no = no
+	var got: Array = main.cfg.get("ach", [])
+	var st: Dictionary = main.cfg.get("stats", {})
+	for ch in _ach_izgara.get_children():
+		ch.queue_free()
+	var say := {}
+	var toplam := {}
+	# açılanlar üstte
+	for tur in [true, false]:
+		for a in Story.ACH:
+			var on: bool = got.has(str(a[0]))
+			if on != tur:
+				continue
+			for x in ["Tümü", a[3]]:
+				toplam[x] = int(toplam.get(x, 0)) + 1
+				say[x] = int(say.get(x, 0)) + (1 if on else 0)
+			if no > 0 and a[3] != ACH_TUR[no]:
+				continue
+			var oran := -1.0
+			var oy := ""
+			if a.size() > 6 and not on:
+				var v := int(st.get(a[6], 0))
+				oran = float(v) / float(a[5])
+				oy = "%d/%d" % [v, a[5]]
+			_ach_izgara.add_child(Kartlar.kart(Vector2(316, 82), a[4], a[1], a[2], on, Callable(), oran, oy))
+	for i in ACH_TUR.size():
+		_ach_sekme[i].text = "%s  %d/%d" % [ACH_TUR[i], say.get(ACH_TUR[i], 0), toplam.get(ACH_TUR[i], 0)]
+		_ach_sekme[i].set_pressed_no_signal(i == no)
+	ach_count.text = "%d / %d" % [say.get("Tümü", 0), Story.ACH.size()]
+	_ach_cubuk.max_value = Story.ACH.size()
+	_ach_cubuk.value = say.get("Tümü", 0)
 
 
 func set_pause_info(text: String) -> void:
@@ -1098,10 +1056,19 @@ func _build_pause() -> void:
 	_btn(vb, "Devam Et", func() -> void: main.close_pause())
 	_btn(vb, "Ayarlar", func() -> void: open_settings("pause"))
 	_btn(vb, "Ana Menü", func() -> void: main.leave_to_menu(""))
-	var help := _lbl(vb, "Sol taraf: yürü (halkanın dışına itince koş) · Sağ taraf: bak · Düğmeler sağ altta" if main.mobil else "WASD hareket · Shift koş · Ctrl eğil (sessiz) · Space zıpla · F osuruk · E (basılı) işe · L fener · T sohbet", 14)
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.custom_minimum_size = Vector2(340, 0)
-	help.add_theme_color_override("font_color", MUTED)
+	pause_help = _lbl(vb, "", 14)
+	pause_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pause_help.custom_minimum_size = Vector2(400, 0)
+	pause_help.add_theme_color_override("font_color", MUTED)
+
+
+func _yardim() -> String:
+	if main.mobil:
+		return "Sol taraf: yürü (halkanın dışına itince koş)\nSağ taraf: bak\nDüğmeler sağ altta, çanta üstte"
+	var t := ""
+	for d in [["interact", "etkileşim"], ["sprint", "koş"], ["crouch", "eğil (sessiz)"], ["jump", "zıpla"], ["flashlight", "fener"], ["throw", "şişe at"], ["emote", "hareketler"], ["fart", "osur"], ["pee", "işe (basılı)"]]:
+		t += "%s  %s      " % [main.tus(d[0]), d[1]]
+	return t
 
 
 func _build_results() -> void:
@@ -1150,6 +1117,8 @@ func show_panel(panel_name: String) -> void:
 		panels[panel_name].visible = true
 	backdrop.visible = panel_name != "" and panel_name != "main"
 	backdrop.color = Color(0, 0, 0, 0.35 if panel_name == "multi" else 0.6)
+	if panel_name == "pause":
+		pause_help.text = _yardim()
 	if panel_name == "main":
 		refresh_name()
 		refresh_main()

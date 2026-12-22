@@ -112,3 +112,42 @@ x = np.fft.irfft(sp, n)
 x = x / x.std() * (1 + 0.5 * np.sin(2 * np.pi * np.arange(n) / n * 3))
 (np.clip(x * 0.16, -1, 1) * 32767).astype("<i2").tofile(f"{OUT}/ugultu.pcm")
 print(sorted(os.listdir(OUT)))
+
+
+# osuruk: kas halkasının düzensiz açılıp kapanması (darbe dizisi) + vücut rezonansı
+def gaz(n, f0, f1, islak, kesik):
+    t = T(n)
+    dal = lp(G(len(t)), 9)
+    dal /= np.abs(dal).max()
+    f = np.linspace(f0, f1, len(t)) * (1 + 0.45 * dal) + 8 * np.sin(2 * np.pi * 5.3 * t)
+    faz = np.cumsum(np.maximum(f, 18)) / SR
+    k = np.floor(faz).astype(int)
+    amp = (0.45 + 0.55 * R.random(k.max() + 2))[k] * (R.random(k.max() + 2) > kesik)[k]
+    y = faz % 1
+    darbe = np.where(y < 0.42, np.sin(np.pi * y / 0.42) ** 2, 0) * amp
+    hava = bp(G(len(t)), 350, 3800) * darbe
+    x = 1.5 * bp(darbe, 70, 420) + 0.8 * bp(darbe, 420, 1300) + islak * hava
+    zarf = np.minimum(1, t * 55) * np.minimum(1, (n - t) * 6) ** 1.4 * (0.75 + 0.25 * np.sin(2 * np.pi * 2.1 * t + 1))
+    return yanki(np.tanh(x / np.abs(x).max() * 2.6) * zarf, 0.5, 0.16, 1500)
+
+
+kaydet("gaz1", gaz(0.75, 105, 62, 0.25, 0.02), 0.85)
+kaydet("gaz2", gaz(1.35, 78, 44, 0.55, 0.12), 0.85)
+kaydet("gaz3", gaz(0.42, 165, 120, 0.15, 0.0), 0.8)
+kaydet("gaz4", gaz(1.8, 60, 120, 0.4, 0.22), 0.85)
+
+# işeme: sert zemine çarpan ince akıntı (hışırtı) + birikintide patlayan kabarcıklar
+n = 4.0
+t = T(n)
+s = 0.42 * bp(G(len(t)), 1600, 7500) * (0.8 + 0.3 * np.sin(2 * np.pi * 1.7 * t) * np.sin(2 * np.pi * 4.1 * t))
+for _ in range(760):
+    i = int(R.random() * (len(t) - SR * 0.06))
+    m = int(SR * (0.008 + 0.028 * R.random()))
+    tt = np.arange(m) / SR
+    fr = 480 * 2 ** (2.6 * R.random())
+    s[i:i + m] += np.sin(2 * np.pi * (fr * tt + fr * 5 * tt ** 2)) * np.exp(-tt * 130) * np.minimum(1, tt * 2500) * 0.55 * R.random() ** 1.5
+z = int(SR * 0.4)                                    # uç uca kesintisiz döngü
+s[:z] = s[:z] * np.linspace(0, 1, z) + s[-z:] * np.linspace(1, 0, z)
+s = s[:-z]
+s = s / np.abs(s).max() * 0.6
+(s * 32767).astype("<i2").tofile(f"{OUT}/cis.pcm")

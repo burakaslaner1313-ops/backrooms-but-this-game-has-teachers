@@ -33,9 +33,9 @@ var _sting_env := 0.0
 var _sting_t := 0.0
 var _noise := 0.0
 var pee_on := false
+var efekt := 1.0
+var _cis_p: AudioStreamPlayer
 var _pee_amp := 0.0
-var _pee_lp := 0.0
-var _pee_mod := 0.0
 var breath_level := 0.0     # 0..1 yorgunluk nefesi
 
 # Fısıltı / kağıt hışırtısı
@@ -91,7 +91,7 @@ func _setup_samples() -> void:
 	if uf != null:
 		_fart_streams.append(uf)
 	else:
-		for n in ["fart1", "fart2", "fart3"]:
+		for n in ["fart1", "fart2", "fart3", "gaz1", "gaz2", "gaz3", "gaz4"]:
 			var st := _load_pcm("res://sounds/%s.pcm" % n, false)
 			if st != null:
 				_fart_streams.append(st)
@@ -234,7 +234,7 @@ func fart(gain: float = 0.35) -> void:
 	_fart_next += 1
 	p.stream = _fart_streams[randi() % _fart_streams.size()]
 	p.pitch_scale = randf_range(0.85, 1.15)
-	p.volume_db = linear_to_db(clampf(gain / 0.4, 0.01, 1.2))
+	p.volume_db = linear_to_db(clampf(gain / 0.4 * efekt, 0.01, 1.4))
 	p.play()
 
 
@@ -283,7 +283,7 @@ func cal(ad: String, db: float = 0.0, perde: float = 1.0) -> void:
 	var pl: AudioStreamPlayer = _havuz[_hi % _havuz.size()]
 	_hi += 1
 	pl.stream = s
-	pl.volume_db = db
+	pl.volume_db = db + linear_to_db(maxf(efekt, 0.001))
 	pl.pitch_scale = perde
 	pl.play()
 
@@ -295,7 +295,7 @@ func cal3d(ad: String, pos: Vector3, ebeveyn: Node, db: float = 0.0, perde: floa
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
-	p.volume_db = db
+	p.volume_db = db + linear_to_db(maxf(efekt, 0.001))
 	p.pitch_scale = perde * randf_range(0.96, 1.04)
 	p.unit_size = 5.0
 	p.max_distance = 45.0
@@ -333,6 +333,17 @@ func sting() -> void:
 
 
 func _process(delta: float) -> void:
+	_pee_amp = move_toward(_pee_amp, 1.0 if pee_on else 0.0, delta * (3.0 if pee_on else 2.0))
+	if _pee_amp > 0.0:
+		if _cis_p == null:
+			_cis_p = AudioStreamPlayer.new()
+			_cis_p.stream = _load_pcm("res://sounds/cis.pcm", true)
+			add_child(_cis_p)
+		if not _cis_p.playing:
+			_cis_p.play(randf() * 2.0)
+		_cis_p.volume_db = linear_to_db(maxf(_pee_amp * efekt * 0.7, 0.001))
+	elif _cis_p != null and _cis_p.playing:
+		_cis_p.stop()
 	# Yorgunluk nefesi (yumuşak geçişli)
 	if _breath_player != null and _breath_player.stream != null:
 		_breath_cur = move_toward(_breath_cur, breath_level, delta * 0.8)
@@ -411,13 +422,6 @@ func _process(delta: float) -> void:
 			_sting_t += inv
 			s += (sin(_sting_t * TAU * 740.0) + sin(_sting_t * TAU * 783.0) + 0.5 * sin(_sting_t * TAU * 1110.0)) * _sting_env * 0.16
 			_sting_env *= 0.99985
-		# İşeme sesi (şırıltı)
-		_pee_amp += ((1.0 if pee_on else 0.0) - _pee_amp) * 0.002
-		if _pee_amp > 0.001:
-			var pn := randf() - 0.5
-			_pee_lp = _pee_lp * 0.55 + pn * 0.45
-			_pee_mod = _pee_mod * 0.999 + (randf() - 0.5) * 0.01
-			s += (pn - _pee_lp * 0.6) * (0.75 + _pee_mod * 8.0) * _pee_amp * 0.14
 		# Fısıltı
 		if _wh_t >= 0.0:
 			_wh_t += inv

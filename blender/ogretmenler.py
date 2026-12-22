@@ -27,9 +27,33 @@ def X(p, x):
     return (p[0] * x, p[1], p[2])
 
 
+def bagla(*kokler):
+    """Yakınlık ağırlığı ama yalnızca izin verilen kemiklere (pantolon ele yapışmasın)."""
+    def f(ob, arm_ob):
+        izin = [b for b in arm_ob.data.bones if b.name.split(".")[0] in kokler]
+        gr = {b.name: ob.vertex_groups.new(name=b.name) for b in izin}
+        for v in ob.data.vertices:
+            p = ob.matrix_world @ v.co
+            ds = []
+            for b in izin:
+                if (b.name.endswith(".L") and p.x < -0.004) or (b.name.endswith(".R") and p.x > 0.004):
+                    continue
+                if "chest" in kokler and "arm" in b.name and abs(p.x) < 0.15:
+                    continue
+                a, u = b.head_local, b.tail_local
+                t = max(0.0, min(1.0, (p - a).dot(u - a) / (u - a).length_squared))
+                ds.append(((p - a.lerp(u, t)).length + 1e-4, b.name))
+            ds.sort()
+            sec = [(1 / x ** 5, n) for x, n in ds[:3] if x < ds[0][0] * 1.7]
+            top = sum(x for x, _ in sec)
+            for x, n in sec:
+                gr[n].add([v.index], x / top, "REPLACE")
+    return f
+
 OM, DR, BL = (0.185, 0.01, 1.47), (0.245, 0.03, 1.47 - 0.29 * UZ), (0.262, -0.03, 1.47 - 0.56 * UZ)
 KA, DZ, AY = (0.095, 0.0, 0.95), (0.105, -0.015, 0.51), (0.108, 0.025, 0.085)
 G = Alan((-0.42, -0.24, -0.01), (0.42, 0.24, 1.66), 0.0062)
+KO = Alan((-0.42, -0.24, 0.5), (0.42, 0.24, 1.6), 0.0062)
 G.elips((0, 0.0, 1.30), (0.165, 0.102, 0.2), 0.05)
 G.elips((0, 0.005, 1.08), (0.145, 0.098, 0.16), 0.05)
 G.elips((0, 0.005, 0.97), (0.15, 0.1, 0.1), 0.04)
@@ -40,15 +64,16 @@ if NO == 1:
 for x in (1, -1):
     G.elips(X(OM, x), (0.053, 0.055, 0.052), 0.05)
     G.kapsul((0.05 * x, 0.01, 1.53), X((OM[0], OM[1], OM[2] + 0.01), x), 0.034, 0.04, 0.05)
-    G.kapsul(X(OM, x), X(DR, x), 0.05, 0.041, 0.02)
-    G.kapsul(X(DR, x), X(BL, x), 0.041, 0.034, 0.012)
+    KO.elips(X((OM[0] - 0.008, OM[1], OM[2]), x), (0.05, 0.052, 0.05), 0.04)
+    KO.kapsul(X(OM, x), X(DR, x), 0.05, 0.041, 0.02)
+    KO.kapsul(X(DR, x), X(BL, x), 0.041, 0.034, 0.012)
     b = np.array(BL)
-    G.elips(X(tuple(b + (0.004, -0.008, -0.055)), x), (0.021, 0.036, 0.048), 0.012)
+    KO.elips(X(tuple(b + (0.004, -0.008, -0.055)), x), (0.021, 0.036, 0.048), 0.012)
     for j in range(4):
         u = 0.05 * (1.9 if NO == 2 else 1.0) * (1.08 if j in (1, 2) else 0.92)
         p0 = b + (0.004, -0.038 + j * 0.0205, -0.09)
-        G.zincir([X(tuple(p0), x), X(tuple(p0 + (-0.004, -0.004, -u)), x), X(tuple(p0 + (-0.014, -0.006, -u * 1.8)), x)], 0.0088, 0.0066, 0.005)
-    G.zincir([X(tuple(b + (0.0, -0.036, -0.045)), x), X(tuple(b + (-0.012, -0.058, -0.085)), x), X(tuple(b + (-0.018, -0.06, -0.115)), x)], 0.0105, 0.008, 0.008)
+        KO.zincir([X(tuple(p0), x), X(tuple(p0 + (-0.004, -0.004, -u)), x), X(tuple(p0 + (-0.014, -0.006, -u * 1.8)), x)], 0.0088, 0.0066, 0.005)
+    KO.zincir([X(tuple(b + (0.0, -0.036, -0.045)), x), X(tuple(b + (-0.012, -0.058, -0.085)), x), X(tuple(b + (-0.018, -0.06, -0.115)), x)], 0.0105, 0.008, 0.008)
     G.kapsul(X(KA, x), X(DZ, x), 0.086, 0.06, 0.03)
     G.kapsul(X(DZ, x), X(AY, x), 0.058, 0.05, 0.012)
     G.elips(X((0.112, -0.055, 0.045), x), (0.045, 0.125, 0.042), 0.015)
@@ -71,6 +96,7 @@ if NO in (2, 4):                                          # ceket eteği + yaka
 if NO == 3:                                               # eşofman yakası, fermuar
     G.zincir([(0.06 * math.sin(a), 0.01 - 0.055 * math.cos(a), 1.545) for a in np.linspace(0, 6.28, 14)], 0.014, k=0.008)
 G.puruz(0.0016, 0.045)
+KO.puruz(0.0014, 0.045)
 G.puruz(0.0006, 0.012)
 
 
@@ -111,7 +137,8 @@ def govde_renk(p, n, ao):
     return c * (0.78 + 0.44 * g2)[:, None] * (0.3 + 0.7 * ao)[:, None]
 
 
-G.mesh("govde", 21000, govde_renk, KUMAS, None)
+G.mesh("govde", 15500, govde_renk, KUMAS, bagla("hips", "spine", "chest", "neck", "upperarm", "thigh", "shin", "foot"))
+KO.mesh("kollar", 6500, govde_renk, KUMAS, bagla("upperarm", "forearm", "hand"))
 
 # ================================================================ kafa (yerel: y öne)
 KM = Matrix.Translation((0, -0.012, 1.735)) @ Matrix.Rotation(math.pi, 4, "Z") if False else None
@@ -225,8 +252,8 @@ if NO == 0:
     for x in (1, -1):
         kure(f"cam{x}", kf(0.041 * x, 0.134, 0.032), (0.052, 0.012, 0.052), CAMM, "head", seg=20, hal=10)
 elif NO == 1:
-    kure("g1", kf(-0.034, 0.066, 0.025), (0.042, 0.042, 0.042), BEY, "head", seg=18, hal=12)
-    kure("g1b", kf(-0.034, 0.0865, 0.025), (0.011, 0.006, 0.011), mat("kir", H("#8c0d0a"), 0.2, isik=H("#ff1a0a"), isik_guc=1.5), "head", seg=12, hal=8)
+    kure("g1", kf(-0.034, 0.064, 0.025), (0.04, 0.04, 0.04), mat("kor", H("#7d7a6c"), 0.25), "head", seg=18, hal=12)
+    kure("g1b", kf(-0.034, 0.0832, 0.025), (0.0045, 0.006, 0.019), mat("kir", H("#050202"), 0.1), "head", seg=12, hal=8)
     kure("g2", kf(0.033, 0.066, 0.02), (0.032, 0.032, 0.032), SM, "head", seg=14, hal=10)
 elif NO == 2:
     for i in range(18):

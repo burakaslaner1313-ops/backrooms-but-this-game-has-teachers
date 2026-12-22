@@ -22,6 +22,9 @@ const Katman := preload("res://scripts/katman.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const DokunmatikScript := preload("res://scripts/dokunmatik.gd")
 
+const Sonlar := preload("res://scripts/sonlar.gd")
+const Ayarlar := preload("res://scripts/ayarlar.gd")
+const MOD_ADLARI := ["Hikaye", "Sadece Kaç", "Kâbus"]
 const PORT := 7777
 const DISC_PORT := 7778
 const DISC_TAG := "BACKROOMS1"
@@ -48,7 +51,7 @@ var cfg := {
 	"last_ip": "",
 	"lives_mode": 2,
 	"mode": 0,
-	"show_fps": true,
+	"show_fps": false,
 	"chaser_look": 0,
 	"bright": 1.0,
 	"belgeler": [],
@@ -58,6 +61,10 @@ var cfg := {
 	"altyazi": 1.0,
 	"sarsinti": true,
 	"ses_efekt": 1.0,
+	"ters_y": false,
+	"egil_kalici": false,
+	"titreme": true,
+	"ani_korku": true,
 	"cinematics": true,
 	"pages": [],
 	"files": [],
@@ -119,6 +126,8 @@ var _models_loaded := false
 var cine
 var cine_active := false
 var _elif_done := false
+var _son := "uyanis"
+var sonlar
 var _class_seen := false
 var _caught_level := false
 var _hide_acc := 0.0
@@ -295,6 +304,9 @@ func _ready() -> void:
 	sinif.main = self
 	add_child(sinif)
 	sinif.kur()
+	sonlar = Sonlar.new()
+	sonlar.main = self
+	add_child(sonlar)
 	cine = CinematicScript.new()
 	add_child(cine)
 	menu = MenuScript.new()
@@ -351,6 +363,41 @@ func _setup_input() -> void:
 	_add_key("flashlight", [KEY_L])
 	_add_key("crouch", [KEY_CTRL])
 	_add_key("jump", [KEY_SPACE])
+	for a in Ayarlar.TUSLAR:
+		_ilk_tus[a[0]] = InputMap.action_get_events(a[0])
+
+
+var _ilk_tus := {}
+
+
+## Ayarlardaki tuş değişikliklerini uygular
+func tuslari_uygula() -> void:
+	var t: Dictionary = cfg.get("tuslar", {})
+	for a in _ilk_tus:
+		InputMap.action_erase_events(a)
+		if t.has(a):
+			var ev := InputEventKey.new()
+			ev.physical_keycode = int(t[a])
+			InputMap.action_add_event(a, ev)
+		else:
+			for ev in _ilk_tus[a]:
+				InputMap.action_add_event(a, ev)
+
+
+func tus_kod(a: String) -> int:
+	for ev in InputMap.action_get_events(a):
+		if ev is InputEventKey:
+			return ev.physical_keycode
+	return 0
+
+
+## Ekranda gösterilecek tuş adı
+func tus(a: String) -> String:
+	var k := tus_kod(a)
+	var ad := {KEY_SPACE: "Boşluk", KEY_ENTER: "Enter", KEY_UP: "Yukarı", KEY_DOWN: "Aşağı", KEY_LEFT: "Sol ok", KEY_RIGHT: "Sağ ok"}
+	if ad.has(k):
+		return ad[k]
+	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(k) if DisplayServer.get_name() != "headless" else k)
 
 
 func _build_hud() -> void:
@@ -584,6 +631,15 @@ func _onerilen_kalite() -> int:
 	return 1
 
 
+func _oyuncu_ayar() -> void:
+	player.sens_mult = float(cfg["sens"])
+	player.base_fov = float(cfg["fov"])
+	player.ters = -1.0 if bool(cfg["ters_y"]) else 1.0
+	player.egil_kalici = bool(cfg["egil_kalici"]) and not mobil
+	player.sarsinti = 1.0 if bool(cfg["sarsinti"]) else 0.0
+	player.titreme = bool(cfg["titreme"])
+
+
 func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in cfg.keys():
@@ -593,6 +649,13 @@ func save_settings() -> void:
 
 
 func apply_settings() -> void:
+	tuslari_uygula()
+	if audio != null:
+		audio.efekt = float(cfg["ses_efekt"])
+	if cine != null:
+		cine.altyazi_boy(float(cfg["altyazi"]))
+	if story_sub != null:
+		story_sub.add_theme_font_size_override("font_size", int(19.0 * float(cfg["altyazi"])))
 	var mode := DisplayServer.window_get_mode()
 	var is_full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 	if OS.has_feature("mobile"):
@@ -616,9 +679,10 @@ func apply_settings() -> void:
 	if world != null:
 		world.apply_quality(q)
 		world.set_parlaklik(float(cfg["bright"]))
+		world.titreme = bool(cfg["titreme"])
 	if player != null:
-		player.sens_mult = float(cfg["sens"])
-		player.base_fov = float(cfg["fov"])
+		_oyuncu_ayar()
+		_oyuncu_ayar()
 		if player.flash != null:
 			player.flash.shadow_enabled = q >= 1
 
@@ -668,11 +732,7 @@ func open_chaser_folder() -> void:
 
 func _update_info() -> void:
 	chaser_images = load_chaser_images()
-	var n := chaser_images.size()
-	if n > 0:
-		menu.set_info("Kovalayanlar klasöründe %d resim var; bu resimler seni kovalayacak. (Ayarlar > Kovalayanlar Klasörü)" % n)
-	else:
-		menu.set_info("Kovalayanlar klasörü boş: gölge yaratık kovalayacak. PNG eklemek için Ayarlar > Kovalayanlar Klasörü.")
+	menu.set_info("")
 
 
 # ================================================================ dünya
@@ -690,6 +750,7 @@ func _replace_world(seed_value: int, grid_size: int, demo: bool, dark_level: int
 	add_child(world)
 	world.build(seed_value, grid_size, demo, int(cfg["quality"]), dark_level, mission_count, kat_say, gorevli)
 	world.set_parlaklik(float(cfg["bright"]))
+	world.titreme = bool(cfg["titreme"])
 
 
 func _reset_class() -> void:
@@ -864,6 +925,8 @@ func join_game(ip: String) -> void:
 
 func leave_to_menu(reason: String) -> void:
 	cine.abort()
+	sonlar.kapat()
+	sonlar.temizle()
 	cine_active = false
 	audio.stop_melody()
 	_close_diary_now()
@@ -942,7 +1005,7 @@ func open_pause() -> void:
 func close_pause() -> void:
 	menu.show_panel("")
 	get_tree().paused = false
-	if in_class:
+	if in_class and lesson == "beden":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		_fare_yakala()
@@ -968,7 +1031,7 @@ func _unhandled_input(event) -> void:
 	if state == "menu" and event.is_action_pressed("ui_cancel"):
 		menu.back()
 		return
-	if state != "play":
+	if state != "play" or sonlar.acik:
 		return
 	if online and not chat_open and menu.current == "" and event.is_action_pressed("chat"):
 		_open_chat()
@@ -992,8 +1055,7 @@ func _unhandled_input(event) -> void:
 		elif menu.current == "pause":
 			close_pause()
 		elif menu.current == "settings":
-			save_settings()
-			menu.show_panel("pause")
+			menu.back()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and menu.current == "" and not in_class:
 		_fare_yakala()
@@ -1294,6 +1356,7 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 			player.sens_mult = float(cfg["sens"])
 			player.base_fov = float(cfg["fov"])
 			player.flash_shadows = int(cfg["quality"]) >= 1
+			_oyuncu_ayar()
 			player.connect("stepped", Callable(audio, "step"))
 			player.connect("farted", Callable(self, "_on_fart"))
 			player.connect("noise", Callable(self, "_on_player_noise"))
@@ -1469,7 +1532,7 @@ func _local_tick(delta: float) -> void:
 				a += 1
 		alive_label.text = "Backrooms'ta: %d / %d" % [a, status.size()]
 	else:
-		alive_label.text = _fmt_time(elapsed)
+		alive_label.text = _fmt_time(elapsed) if not mobil else ""
 
 	if me_alive:
 		for i in world.bottles.size():
@@ -1564,13 +1627,13 @@ func _update_pee(delta: float, me_alive: bool) -> void:
 	if player.peeing:
 		pee_label.text = "İşiyorsun..."
 	elif player.pee >= 25.0:
-		pee_label.text = "E basılı tut: işe   ·   hız %%%d" % int(round(player.pee_speed_mult() * 100.0))
+		pee_label.text = "%s basılı tut: işe   ·   hız %%%d" % [tus("pee"), int(round(player.pee_speed_mult() * 100.0))]
 	else:
 		pee_label.text = ""
 	pee_label.visible = pee_label.text != ""
 	if player.pee >= 75.0 and not _pee_warned:
 		_pee_warned = true
-		_msg("Çok sıkıştın, yavaşlıyorsun! %s basılı tutup işe." % ("İŞE düğmesine" if mobil else "G'ye"), 4.0)
+		_msg("Çok sıkıştın, yavaşlıyorsun! %s basılı tutup işe." % ("İŞE düğmesine" if mobil else tus("pee") + " tuşuna"), 4.0)
 	elif player.pee < 50.0:
 		_pee_warned = false
 
@@ -1684,6 +1747,8 @@ func _net_escaped(id: int, t: float) -> void:
 			_ach("zor")
 		if max_lives > 0 and not _caught_level:
 			_ach("kusursuz")
+		if kabus:
+			_ach("kabus")
 		if level >= MAX_LEVEL:
 			_msg("SON KAPIYI BULDUN!", 4.0)
 		elif online:
@@ -1834,11 +1899,12 @@ func _net_game_over(results: Dictionary, total: float, won: bool, lv: int) -> vo
 	var text := head
 	if lines.size() > 0:
 		text += "\n\n" + "\n".join(lines)
-	text += "\n\nMod: %s     Toplam süre: %s" % ["Görev Modu" if mission else "Klasik", _fmt_time(total)]
+	text += "\n\nMod: %s     Toplam süre: %s" % [MOD_ADLARI[clampi(int(game_conf.get("mode", 0)), 0, 2)], _fmt_time(total)]
 	text += "\nElif'in günlüğü: %d / %d sayfa" % [_pages_found(), Story.PAGE_COUNT]
 	if won:
 		cfg["progress"] = 1
-		_ach("final")
+		_son = "uyanis"
+		_son_kaydet("uyanis")
 		if not online:
 			_write_slot(1, true)
 		save_settings()
@@ -1857,7 +1923,9 @@ func _on_fart() -> void:
 	_on_player_noise(25.0)
 	var back: Vector3 = player.transform.basis.z
 	back.y = 0.0
-	_spawn_fart_cloud(player.global_position + back.normalized() * 0.5)
+	_spawn_fart_cloud(player.global_position + back.normalized() * 0.35, back.normalized())
+	player.shake = maxf(player.shake, 0.7)
+	player.cam.fov += 7.0
 	if online:
 		rpc("_pfart", player.global_position)
 
@@ -1873,43 +1941,8 @@ func _pfart(pos: Vector3) -> void:
 			audio.fart(0.35 * (1.0 - d / 25.0))
 
 
-func _spawn_fart_cloud(pos: Vector3) -> void:
-	var p := CPUParticles3D.new()
-	p.amount = 36
-	p.lifetime = 1.8
-	p.one_shot = true
-	p.explosiveness = 0.85
-	p.direction = Vector3(0, 1, 0)
-	p.spread = 180.0
-	p.initial_velocity_min = 0.3
-	p.initial_velocity_max = 1.4
-	p.gravity = Vector3(0, 0.2, 0)
-	p.damping_min = 0.8
-	p.damping_max = 1.5
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.2
-	var g := Gradient.new()
-	g.set_color(0, Color(0.55, 0.47, 0.18, 0.75))
-	g.set_color(1, Color(0.45, 0.4, 0.2, 0.0))
-	p.color_ramp = g
-	var m := SphereMesh.new()
-	m.radius = 0.22
-	m.height = 0.44
-	m.radial_segments = 8
-	m.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.material = mat
-	p.mesh = m
-	world.add_child(p)
-	p.global_position = pos + Vector3(0, 0.7, 0)
-	p.emitting = true
-	get_tree().create_timer(2.5).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free()
-	)
+func _spawn_fart_cloud(pos: Vector3, yon: Vector3 = Vector3.ZERO) -> void:
+	FX.gaz(world, pos + Vector3(0, 0.85, 0), yon, mobil or int(cfg["quality"]) == 0)
 
 
 # ================================================================ sınıf ve sınav
@@ -3179,10 +3212,14 @@ func _story_tick(delta: float) -> void:
 		if bool(cfg["cinematics"]):
 			if de < 9.0:
 				_play_elif_scene()
-		elif de < 8.0:
+		elif de < 6.0:
 			_elif_done = true
 			world.elif_wave()
-			_story_line("Elif: Geldin, Tahir. Git hadi... ve arkana bakma.", 5.0)
+			if online:
+				_story_line("Elif: Geldin, Tahir. Git hadi... ve arkana bakma.", 5.0)
+			else:
+				_cine_start()
+				_elif_sor()
 
 
 func _take_page() -> void:
@@ -3426,7 +3463,70 @@ func _end_intro() -> void:
 func _play_elif_scene() -> void:
 	_elif_done = true
 	_cine_start()
-	cine.play(_elif_shots(), world, _end_elif_scene)
+	cine.play(_elif_shots().slice(0, 2), world, _elif_sor)
+
+
+## Sahnenin ortasında oyuncu sonunu seçer (çevrim içinde herkes kapıdan geçer)
+func _elif_sor() -> void:
+	if online:
+		elif_gec()
+		return
+	cine_active = true
+	if player != null:
+		player.cam.make_current()
+		player.look_at(Vector3(world.exit_door.global_position.x, player.global_position.y, world.exit_door.global_position.z))
+		player.head.rotation.x = 0.0
+	sonlar.sor()
+
+
+func elif_gec() -> void:
+	_cine_start()
+	cine.play(_elif_shots().slice(2), world, _end_elif_scene)
+
+
+## uyanis dışındaki sonlar. Dünya durur, sahneler oynar, jenerik akar.
+func son_oyna(id: String) -> void:
+	if state != "play":
+		return
+	state = "over"
+	_ending = false
+	_son = id
+	_son_kaydet(id)
+	_cine_start()
+	if player != null:
+		player.frozen = true
+		player.shake = 0.0
+		player.quake = 0.0
+	for c in chasers:
+		c.active = false
+		c.visible = false
+	audio.radyo(0.0)
+	var ad := ""
+	for x in Story.SONLAR:
+		if str(x[0]) == id:
+			ad = str(x[1])
+	_pending_results = "SON:  %s\n\n%s\n%s\n\nBulunan sonlar: %d / %d\nElif'in günlüğü: %d / %d sayfa" % [ad.to_upper().replace("I", "I"), Sonlar.jenerik(id)[0], Sonlar.jenerik(id)[1], (cfg["sonlar"] as Array).size(), Story.SONLAR.size(), _pages_found(), Story.PAGE_COUNT]
+	if id != "kalan":
+		cfg["progress"] = 1
+		_write_slot(1, true)
+		save_settings()
+	flash.color = Color(1, 1, 1, 0)
+	cine.play(sonlar.sahneler(id), world, _end_ending)
+	cine.adimli = true
+
+
+func _son_kaydet(id: String) -> void:
+	var arr: Array = cfg.get("sonlar", [])
+	if not arr.has(id):
+		arr.append(id)
+	cfg["sonlar"] = arr
+	if id != "kalan":
+		_ach("final")
+	if id != "uyanis":
+		_ach("son_" + id)
+	if arr.size() >= Story.SONLAR.size():
+		_ach("son_hepsi")
+	save_settings()
 
 
 func _elif_shots() -> Array:
@@ -3493,6 +3593,7 @@ func _play_ending(result_text: String) -> void:
 	flash.color = Color(1, 1, 1, 0)
 	cine.set_fade(Color(1, 1, 1, 1))
 	cine.play(_ending_shots(), world, _end_ending)
+	cine.adimli = true
 
 
 func _ending_shots() -> Array:
@@ -3536,20 +3637,25 @@ func _credits_lines() -> Array:
 	var found := _pages_found()
 	var acc := Color(1.0, 0.84, 0.32)
 	var mut := Color(0.7, 0.68, 0.6)
+	var jen: Array = Sonlar.jenerik(_son)
+	var son_say: int = (cfg.get("sonlar", []) as Array).size()
 	var lines: Array = [
-		["THE BACKROOMS", 56], ["", 8], ["SON", 30, acc], ["", 60],
-		["Bir kız bir kapıyı tuttu.", 24], ["Tahir geçti.", 24], ["", 80],
-		["BAŞROLDE", 15, acc], ["Tahir", 24], ["Elif Y.", 24], ["", 36],
+		["THE BACKROOMS", 56], ["Elif'in Günlüğü", 26, mut], ["", 60],
+		[jen[0], 24], [jen[1], 24], ["", 80],
+		["BAŞROLDE", 15, acc], ["Tahir", 24], ["Elif Y.", 24], ["Kerem (kağıdını kapatmayan arkadaş)", 20], ["", 36],
 		["ÖĞRETMENLER", 15, acc], ["Nermin Ö. — Kimya", 20], ["Haluk B. — Biyoloji", 20],
 		["(adı silinmiş) — PTU", 20], ["Cemil K. — Beden Eğitimi", 20], ["Duru A. — İngilizce", 20], ["", 36],
-		["HİKAYE", 15, acc], ["Elif'in Günlüğü", 22], ["", 36],
-		["3D MODELLER", 15, acc],
-		["Bacteria — Roman Trace (CC-BY-4.0)", 20],
-		["Escape The Backrooms Hazmat — taggedk (CC-BY-4.0)", 20], ["", 36],
+		["MODELLER, DOKULAR, SESLER", 15, acc], ["Bu oyun için yapıldı (Blender, numpy)", 20], ["", 36],
+		["YAZI TİPLERİ", 15, acc], ["Inter  ·  Bebas Neue  ·  Patrick Hand  ·  Special Elite", 20], ["", 36],
 		["MOTOR", 15, acc], ["Godot Engine", 20], ["", 36],
-		["BULDUĞUN GÜNLÜK SAYFALARI", 15, acc], ["%d / %d" % [found, Story.PAGE_COUNT], 30], ["", 12],
-		["BULDUĞUN ÖĞRETMEN DOSYALARI", 15, acc], ["%d / %d" % [_files_found(), Teacher.COUNT], 30], ["", 12],
+		["GÖRDÜĞÜN SONLAR", 15, acc], ["%d / %d" % [son_say, Story.SONLAR.size()], 30], ["", 12],
+		["GÜNLÜK SAYFALARI", 15, acc], ["%d / %d" % [found, Story.PAGE_COUNT], 30], ["", 12],
+		["ÖĞRETMEN DOSYALARI", 15, acc], ["%d / %d" % [_files_found(), Teacher.COUNT], 30], ["", 12],
 	]
+	for x in Story.SONLAR:
+		if not (cfg.get("sonlar", []) as Array).has(x[0]):
+			lines.append(["Başka bir son daha var:  \"%s\"" % x[2], 18, mut])
+			break
 	if found < Story.PAGE_COUNT:
 		lines.append(["Bütün sayfaları bul. Hikayenin tamamı onlarda.", 18, mut])
 	else:
@@ -3562,6 +3668,7 @@ func _credits_lines() -> Array:
 func _end_credits() -> void:
 	audio.stop_melody()
 	cine_active = false
+	sonlar.temizle()
 	world.show_story_end(false)
 	flash.color = Color(0.6, 0.0, 0.0, 0.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -3573,7 +3680,7 @@ func _end_credits() -> void:
 
 ## Yakalanınca: öğretmenin yüzü kameraya fırlar
 func _face_scare(kind: int, dur: float) -> void:
-	_yuze_atil(Teacher.model(kind), dur, "kos")
+	_yuze_atil(Teacher.model(kind), dur, "idle")
 
 
 ## Yaratık yakalayınca: çığlık atarak kameranın dibine atılır
@@ -3583,7 +3690,7 @@ func _monster_scare(dur: float) -> void:
 
 ## Model çığlık atarak kameranın dibine atılır
 func _yuze_atil(m: Node3D, dur: float, hareket: String) -> void:
-	if player == null:
+	if player == null or not bool(cfg["ani_korku"]):
 		m.free()
 		return
 	m.visible = true
@@ -3593,7 +3700,7 @@ func _yuze_atil(m: Node3D, dur: float, hareket: String) -> void:
 	var sk: Skeleton3D = FX.find_skeleton(m)
 	if sk != null and sk.find_bone("head") >= 0:
 		bas = player.cam.to_local(sk.global_transform * sk.get_bone_global_rest(sk.find_bone("head")).origin)
-	var hedef := (Vector3(0.0, 0.1, -0.68) if hareket == "walk" else Vector3(0.0, -0.1, -0.42)) - bas
+	var hedef := (Vector3(0.0, 0.1, -0.68) if hareket == "walk" else Vector3(0.0, -0.15, -0.44)) - bas
 	m.position = hedef + Vector3(0, -0.25, -1.3)
 	var ap: AnimationPlayer = FX.find_anim_player(m)
 	if ap != null:

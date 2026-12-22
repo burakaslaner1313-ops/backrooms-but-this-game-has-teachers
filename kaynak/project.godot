@@ -10,6 +10,8 @@ config_version=5
 
 [application]
 
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
 config/name="Backrooms"
 config/quit_on_go_back=false
 run/main_scene="res://main.tscn"

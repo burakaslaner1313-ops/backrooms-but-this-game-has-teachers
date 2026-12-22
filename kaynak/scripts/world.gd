@@ -41,7 +41,8 @@ var story_node: Node3D
 var story_page := -1          # bu katmandaki günlük sayfası (0..8), yoksa -1
 var elif_node: Node3D
 var batteries: Array = []
-var _elif_wave_arm: Node3D
+var _elif_anim: AnimationPlayer
+var poster_yazi: Label3D
 var _story_t := 0.0
 var board_label: Label3D
 
@@ -59,6 +60,7 @@ var dark_panel_mat: StandardMaterial3D
 
 var broken_chance := 0.3
 var flicker_chance := 0.15
+var titreme := true
 var ambient_energy := 0.15
 var bottle_count := 6
 var corridor := false
@@ -101,6 +103,7 @@ var supurge_mat: StandardMaterial3D
 
 # Katlar ve merdivenler
 const Katman := preload("res://scripts/katman.gd")
+const FX := preload("res://scripts/fx.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 var kat := 1
 var merdivenler: Array = []
@@ -1120,7 +1123,7 @@ func update_lights(delta: float, threats: Array) -> void:
 			if Vector2(p.x - tp.x, p.z - tp.z).length() < 9.0:
 				near = true
 				break
-		if d["flicker"] or near:
+		if titreme and (d["flicker"] or near):
 			d["t"] -= delta
 			if d["t"] <= 0.0:
 				d["on"] = not d["on"]
@@ -2223,24 +2226,29 @@ func _build_class_story() -> void:
 	_box(poster, Vector3(0.3, 0.34, 0.01), Vector3(0, 0.1, 0.009), photo)
 	var head := Label3D.new()
 	head.text = "KAYIP"
-	head.font_size = 72
-	head.pixel_size = 0.0035
+	head.font = Yazi.baslik(4)
+	head.font_size = 96
+	head.pixel_size = 0.0019
 	head.modulate = Color(0.75, 0.08, 0.06)
 	head.outline_size = 0
 	head.position = Vector3(0, 0.34, 0.012)
 	poster.add_child(head)
 	var body := Label3D.new()
 	body.text = "ELİF Y. (17)\nBu okulda kayboldu.\nGörenlerin aramasını\nrica ederiz."
-	body.font_size = 24
-	body.pixel_size = 0.0032
+	poster_yazi = body
+	body.font = Yazi.govde(500)
+	body.font_size = 48
+	body.line_spacing = 2.0
+	body.pixel_size = 0.00088
 	body.modulate = Color(0.1, 0.1, 0.1)
 	body.outline_size = 0
-	body.position = Vector3(0, -0.24, 0.012)
+	body.position = Vector3(0, -0.235, 0.012)
 	poster.add_child(body)
 	_poster_note = Label3D.new()
 	_poster_note.text = "Kapıyı tutuyorum.\n— E."
-	_poster_note.font_size = 26
-	_poster_note.pixel_size = 0.0035
+	_poster_note.font = Yazi.el()
+	_poster_note.font_size = 64
+	_poster_note.pixel_size = 0.0014
 	_poster_note.modulate = Color(0.12, 0.2, 0.55)
 	_poster_note.outline_size = 0
 	_poster_note.position = Vector3(0.05, -0.56, 0.012)
@@ -2434,72 +2442,32 @@ func _place_corridor_notes() -> void:
 func _build_elif() -> void:
 	if exit_door == null:
 		return
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.015, 0.015, 0.02)
-	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	elif_node = Node3D.new()
-	elif_node.position = Vector3(0.26, 0, 0.32)
+	elif_node = FX.load_model("res://yok", "elif", 1.66)
+	if elif_node == null:
+		return
+	elif_node.position = Vector3(0.24, 0, 0.42)
+	elif_node.rotation.y = PI            # odaya (kapının +Z'sine) bakar
 	exit_door.add_child(elif_node)
-	var parts := [
-		[_cap(0.14, 0.6), Vector3(0, 1.18, 0), Vector3(1.0, 1.0, 0.75)],    # gövde
-		[_cone(0.16, 0.3, 0.5), Vector3(0, 0.78, 0), Vector3.ONE],           # etek
-		[_cap(0.055, 0.55), Vector3(-0.07, 0.3, 0), Vector3.ONE],           # bacaklar
-		[_cap(0.055, 0.55), Vector3(0.07, 0.3, 0), Vector3.ONE],
-		[_cap(0.04, 0.12), Vector3(0, 1.52, 0), Vector3.ONE],                # boyun
-	]
-	for p in parts:
-		var mi := MeshInstance3D.new()
-		mi.mesh = p[0]
-		mi.material_override = dark
-		mi.position = p[1]
-		mi.scale = p[2]
-		elif_node.add_child(mi)
-	var head := MeshInstance3D.new()
-	var hs := SphereMesh.new()
-	hs.radius = 0.11
-	hs.height = 0.24
-	head.mesh = hs
-	head.material_override = dark
-	head.position = Vector3(0, 1.68, 0)
-	elif_node.add_child(head)
-	var hair := MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(0.22, 0.42, 0.1)
-	hair.mesh = hb
-	hair.material_override = dark
-	hair.position = Vector3(0, 1.5, -0.08)
-	elif_node.add_child(hair)
-	# kapıyı tutan kol (kasaya uzanır)
-	var hold := Node3D.new()
-	hold.position = Vector3(0.15, 1.42, 0)
-	# omuzdan kapı kasasının iç yüzüne doğru (kapı yerelinde ~(0.55, 1.95, 0.1))
-	hold.quaternion = Quaternion(Vector3.DOWN, Vector3(0.14, 0.53, -0.22).normalized())
-	elif_node.add_child(hold)
-	var ha := MeshInstance3D.new()
-	ha.mesh = _cap(0.035, 0.62)
-	ha.material_override = dark
-	ha.position = Vector3(0, -0.3, 0)
-	hold.add_child(ha)
-	# sallanacak kol
-	_elif_wave_arm = Node3D.new()
-	_elif_wave_arm.position = Vector3(-0.15, 1.42, 0)
-	_elif_wave_arm.rotation.z = -0.12
-	elif_node.add_child(_elif_wave_arm)
-	var wa := MeshInstance3D.new()
-	wa.mesh = _cap(0.035, 0.62)
-	wa.material_override = dark
-	wa.position = Vector3(0, -0.3, 0)
-	_elif_wave_arm.add_child(wa)
+	_elif_anim = FX.find_anim_player(elif_node)
+	if _elif_anim != null:
+		for a in ["salla", "idle"]:
+			FX.pick_anim(_elif_anim, [a])
+		_elif_anim.play("idle")
+	var l := OmniLight3D.new()           # yüzü seçilsin diye zayıf dolgu
+	l.light_color = Color(1.0, 0.93, 0.8)
+	l.light_energy = 0.5
+	l.omni_range = 2.6
+	l.position = Vector3(0.1, 1.9, 1.7)
+	exit_door.add_child(l)
 
 
 func elif_wave() -> void:
-	if _elif_wave_arm == null:
+	if _elif_anim == null:
 		return
-	var tw := create_tween()
-	tw.tween_property(_elif_wave_arm, "rotation:z", -2.5, 1.2)
-	tw.tween_property(_elif_wave_arm, "rotation:x", 0.25, 0.4)
-	tw.tween_property(_elif_wave_arm, "rotation:x", -0.25, 0.4)
-	tw.tween_property(_elif_wave_arm, "rotation:x", 0.0, 0.4)
+	_elif_anim.play("salla", 0.4)
+	get_tree().create_timer(3.2).timeout.connect(func() -> void:
+		if _elif_anim != null and is_instance_valid(_elif_anim):
+			_elif_anim.play("idle", 0.5))
 
 
 func _cap(r: float, h: float) -> CapsuleMesh:

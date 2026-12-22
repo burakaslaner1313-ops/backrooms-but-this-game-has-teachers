@@ -17,7 +17,8 @@ var _anim_walk := ""
 var _anim_idle := ""
 var _hum: Dictionary = {}
 
-var _stream: CPUParticles3D
+const Cis := preload("res://scripts/cis.gd")
+var _stream
 var _legs: Array = []
 var _arms: Array = []
 var _torso: Node3D
@@ -156,7 +157,7 @@ func _finish_ready() -> void:
 	lbl.position.y = 2.2
 	add_child(lbl)
 
-	_stream = FX.make_pee_stream()
+	_stream = Cis.new()
 	add_child(_stream)
 
 

@@ -2,52 +2,27 @@ extends RefCounted
 ## Görsel efekt yardımcıları (işeme akıntısı, su birikintisi).
 
 
-static func make_pee_stream() -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.amount = 70
-	p.lifetime = 0.65
-	p.emitting = false
-	p.local_coords = false
-	p.direction = Vector3(0, 0.35, -1)
-	p.spread = 2.5
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 3.3
-	p.gravity = Vector3(0, -9.8, 0)
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.2
-	var m := SphereMesh.new()
-	m.radius = 0.022
-	m.height = 0.05
-	m.radial_segments = 6
-	m.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.88, 0.15, 0.85)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = Color(0.9, 0.75, 0.1)
-	mat.emission_energy_multiplier = 0.6
-	mat.roughness = 0.1
-	m.material = mat
-	p.mesh = m
-	p.position = Vector3(0, 0.95, -0.25)
-	return p
-
-
 ## Yumuşak kenarlı duman parçası (buhar, gaz bulutu)
-static var _duman_doku: GradientTexture2D
+static var _duman_doku: ImageTexture
 
 static func duman_mesh(renk: Color) -> QuadMesh:
 	if _duman_doku == null:
-		var g := Gradient.new()
-		g.offsets = PackedFloat32Array([0.0, 0.35, 0.7, 1.0])
-		g.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.12), Color(1, 1, 1, 0)])
-		_duman_doku = GradientTexture2D.new()
-		_duman_doku.gradient = g
-		_duman_doku.fill = GradientTexture2D.FILL_RADIAL
-		_duman_doku.fill_from = Vector2(0.5, 0.5)
-		_duman_doku.fill_to = Vector2(0.5, 0.0)
-		_duman_doku.width = 128
-		_duman_doku.height = 128
+		# lif lif, kenarları düzensiz duman topağı
+		var n := FastNoiseLite.new()
+		n.seed = 7
+		n.frequency = 0.035
+		n.fractal_octaves = 4
+		n.domain_warp_enabled = true
+		n.domain_warp_amplitude = 22.0
+		var im := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var u := Vector2(x - 63.5, y - 63.5) / 63.5
+				var g := n.get_noise_2d(x, y) * 0.5 + 0.5
+				var a := smoothstep(1.0, 0.1, u.length() + (0.5 - g) * 1.1)
+				im.set_pixel(x, y, Color(0.8 + g * 0.2, 0.8 + g * 0.2, 0.8 + g * 0.2, a * smoothstep(0.25, 0.75, g) * smoothstep(1.0, 0.75, u.length())))
+		im.generate_mipmaps()
+		_duman_doku = ImageTexture.create_from_image(im)
 	var q := QuadMesh.new()
 	q.size = Vector2(0.7, 0.7)
 	var m := StandardMaterial3D.new()
@@ -64,32 +39,89 @@ static func duman_mesh(renk: Color) -> QuadMesh:
 	return q
 
 
-static func make_puddle() -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.0
-	cm.bottom_radius = 1.0
-	cm.height = 0.01
-	cm.radial_segments = 20
-	mi.mesh = cm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.95, 0.85, 0.2, 0.6)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.05
-	mat.metallic_specular = 1.0
-	mi.material_override = mat
-	mi.scale = Vector3(0.05, 1.0, 0.05)
-	return mi
+## Gaz: hızlı ilk püskürme, ardından yerde sürünüp dağılan bulut ve havayı büken sıcaklık dalgası
+static func gaz(world: Node3D, pos: Vector3, yon: Vector3, hafif: bool) -> void:
+	var kok := Node3D.new()
+	world.add_child(kok)
+	kok.global_position = pos
+	for d in [[14, 0.7, 2.6, 24.0, 0.25, 0.75, Color(0.6, 0.58, 0.36, 0.42), 1.0], [22, 4.2, 0.75, 70.0, 0.9, 2.3, Color(0.5, 0.51, 0.3, 0.3), 0.8]]:
+		var p := CPUParticles3D.new()
+		p.amount = d[0] / 2 if hafif else d[0]
+		p.lifetime = d[1]
+		p.one_shot = true
+		p.explosiveness = d[7]
+		p.local_coords = false
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = 0.16
+		p.direction = (yon + Vector3(0, 0.12, 0)).normalized()
+		p.spread = d[3]
+		p.initial_velocity_min = d[2] * 0.35
+		p.initial_velocity_max = d[2]
+		p.damping_min = 0.9
+		p.damping_max = 1.8
+		p.gravity = Vector3(0, 0.05, 0)
+		p.angle_max = 360.0
+		p.angular_velocity_min = -28.0
+		p.angular_velocity_max = 28.0
+		p.scale_amount_min = d[4]
+		p.scale_amount_max = d[5]
+		var c := Curve.new()
+		c.add_point(Vector2(0, 0.25))
+		c.add_point(Vector2(0.3, 0.8))
+		c.add_point(Vector2(1, 1.0))
+		p.scale_amount_curve = c
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.12, 0.5, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 0.9, 0.5), Color(1, 1, 0.85, 0)])
+		p.color_ramp = g
+		p.mesh = duman_mesh(d[6])
+		kok.add_child(p)
+		p.emitting = true
+	if not hafif:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(1.6, 1.6)
+		mi.mesh = q
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if _isi_sh == null:
+			_isi_sh = Shader.new()
+			_isi_sh.code = """shader_type spatial;
+render_mode unshaded, depth_draw_never, shadows_disabled;
+uniform sampler2D ekran : hint_screen_texture, filter_linear_mipmap;
+uniform float guc = 1.0;
+void vertex() { MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); }
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float m = smoothstep(1.0, 0.2, length(p)) * guc;
+	vec2 k = vec2(sin(UV.y * 26.0 + TIME * 7.0), cos(UV.x * 21.0 - TIME * 6.0)) * 0.006 * m;
+	ALBEDO = textureLod(ekran, SCREEN_UV + k, 0.0).rgb;
+	ALPHA = smoothstep(0.0, 0.25, m);
+}"""
+		var m := ShaderMaterial.new()
+		m.shader = _isi_sh
+		mi.material_override = m
+		kok.add_child(mi)
+		mi.position = yon * 0.5
+		var tw := mi.create_tween()
+		tw.tween_method(func(x: float) -> void: m.set_shader_parameter("guc", x), 1.0, 0.0, 2.6)
+		tw.parallel().tween_property(mi, "scale", Vector3.ONE * 1.7, 2.6)
+		tw.tween_callback(mi.queue_free)
+	world.get_tree().create_timer(6.0).timeout.connect(func() -> void:
+		if is_instance_valid(kok):
+			kok.queue_free())
+
+
+static var _isi_sh: Shader
 
 
 # ---------------------------------------------------------------- kullanıcı 3D modelleri (.glb / .gltf)
 
-## modeller/<ad>.glb dosyasını yükler, boyunu target_h metreye ölçekler,
+## modeller/ozel_<ad>.glb dosyasını yükler, boyunu target_h metreye ölçekler,
 ## ayaklarını yere oturtur ve yüzünü -Z'ye (ileri) çevirir. Yoksa null.
 static func load_model(dir: String, base: String, target_h: float) -> Node3D:
 	var path := ""
 	for ext in ["glb", "gltf"]:
-		var p := dir.path_join(base + "." + ext)
+		var p := dir.path_join("ozel_" + base + "." + ext)   # eski sürümden kalan modeller yenisini ezmesin
 		if FileAccess.file_exists(p):
 			path = p
 			break

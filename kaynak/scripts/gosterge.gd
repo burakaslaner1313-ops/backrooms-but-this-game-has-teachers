@@ -114,13 +114,13 @@ func _draw() -> void:
 		var t: String = e.metin() + ("  (basılı tut)" if e.tut > 0.0 else "")
 		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var tx := c.x - (tw + 38.0) * 0.5
-		_tus(Vector2(tx, c.y + 34), "E", f)
+		_tus(Vector2(tx, c.y + 34), "" if main.mobil else main.tus("interact"), f)
 		_yaz(f, Vector2(tx + 36, c.y + 53), t, 17, KREM)
 	# ---------------- dolapta: nefes
 	if oy.dolap != null:
 		var bw := 260.0
 		draw_style_box(_panel, Rect2(c.x - bw * 0.5 - 14, sz.y - 150, bw + 28, 58))
-		_yaz(f, Vector2(c.x - bw * 0.5, sz.y - 126), "Nefesini tut: Boşluk    ·    Çık: E", 14, KREM, HORIZONTAL_ALIGNMENT_CENTER, bw)
+		_yaz(f, Vector2(c.x - bw * 0.5, sz.y - 126), "Nefesini tut: %s    ·    Çık: %s" % (["NEFES", "KULLAN"] if main.mobil else [main.tus("jump"), main.tus("interact")]), 14, KREM, HORIZONTAL_ALIGNMENT_CENTER, bw)
 		draw_rect(Rect2(c.x - bw * 0.5, sz.y - 112, bw, 6), Color(1, 1, 1, 0.12))
 		draw_rect(Rect2(c.x - bw * 0.5, sz.y - 112, bw * oy.nefes, 6), Color(0.6, 0.85, 1.0) if oy.nefes > 0.25 else Color(1, 0.35, 0.25))
 		if oy.supheli > 0.02:
@@ -129,7 +129,7 @@ func _draw() -> void:
 
 func _tus(p: Vector2, t: String, f: Font) -> void:
 	draw_style_box(_kapak(), Rect2(p, Vector2(28, 28)))
-	draw_string(f, p + Vector2(0, 20), t, HORIZONTAL_ALIGNMENT_CENTER, 28, 16, Color(0.1, 0.09, 0.07))
+	draw_string(f, p + Vector2(0, 20), t, HORIZONTAL_ALIGNMENT_CENTER, 28, 16 if t.length() < 3 else 9, Color(0.1, 0.09, 0.07))
 
 
 var _k: StyleBoxFlat
@@ -144,7 +144,7 @@ func _kapak() -> StyleBoxFlat:
 
 
 func _canta(sz: Vector2, f: Font, ince: Font) -> void:
-	var d := [["su", "sise", "1"], ["hap", "hap", "2"], ["pil", "pil", "3"], ["sise", "sise", "Q"]]
+	var d := [["su", "sise", main.tus("item1")], ["hap", "hap", main.tus("item2")], ["pil", "pil", main.tus("item3")], ["sise", "sise", main.tus("throw")]]
 	for i in d.size():
 		var n := int(oy.canta.get(d[i][0], 0))
 		var rc := Rect2(sz.x - 34 - (d.size() - i) * 66, sz.y - 92, 58, 58)
@@ -156,4 +156,4 @@ func _canta(sz: Vector2, f: Font, ince: Font) -> void:
 		Ikon.ciz(self, d[i][1], rc.get_center() + Vector2(0, -2), 15.0, renk if n > 0 else Color(1, 1, 1, 0.13))
 		draw_string(f, rc.position + Vector2(0, 53), str(n), HORIZONTAL_ALIGNMENT_RIGHT, 51, 14, KREM if n > 0 else Color(1, 1, 1, 0.25))
 		draw_string(ince, rc.position + Vector2(8, 16), d[i][2], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(KREM, 0.55))
-	_yaz(ince, Vector2(sz.x - 298, sz.y - 14), "SU          HAP          PİL          AT", 10, Color(KREM, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 264)
+		_yaz(ince, Vector2(rc.position.x, sz.y - 18), ["SU", "HAP", "PİL", "AT"][i], 10, Color(KREM, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 58)

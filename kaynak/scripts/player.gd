@@ -46,7 +46,8 @@ var _was_floor := true
 const PEE_RATE := 20.0      # dolu bar 5 saniyede boşalır
 var pee := 0.0              # 0..100
 var peeing := false
-var _stream: CPUParticles3D
+const Cis := preload("res://scripts/cis.gd")
+var _stream
 
 # El feneri (L tuşu)
 var flash: SpotLight3D
@@ -62,11 +63,15 @@ var _flash_base := 7.0
 var battery := 100.0          # el feneri pili (0..100), yanarken tükenir
 const BATTERY_DRAIN := 0.4    # dolu pil ~4 dakika
 var quake := 0.0              # PTU öğretmeni yaklaşınca yer sarsılır
-var _puddle: MeshInstance3D
 
 var _bob_t := 0.0
 var _step_acc := 0.0
 var _sprinting := false
+var ters := 1.0
+var egil_kalici := false
+var _egik := false
+var sarsinti := 1.0
+var titreme := true
 
 
 func _ready() -> void:
@@ -92,7 +97,8 @@ func _ready() -> void:
 	cam.current = true
 	head.add_child(cam)
 
-	_stream = FX.make_pee_stream()
+	_stream = Cis.new()
+	_stream.haric = [get_rid()]
 	add_child(_stream)
 
 	flash = SpotLight3D.new()
@@ -129,21 +135,8 @@ func _update_pee(delta: float) -> void:
 	var want := enabled and Input.is_action_pressed("pee") and pee > 0.0
 	if want:
 		pee = maxf(pee - PEE_RATE * delta, 0.0)
-		if not peeing:
-			_puddle = null
 		peeing = true
-		# Birikinti: akıntının düştüğü yer
-		var fwd := -global_transform.basis.z
-		fwd.y = 0.0
-		fwd = fwd.normalized()
-		var land := global_position + fwd * 1.6
-		land.y = global_position.y + 0.006
-		if _puddle == null or not is_instance_valid(_puddle) or Vector2(_puddle.global_position.x - land.x, _puddle.global_position.z - land.z).length() > 0.6:
-			_puddle = FX.make_puddle()
-			get_parent().add_child(_puddle)
-			_puddle.global_position = land
-		var r := minf(_puddle.scale.x + delta * 0.18, 0.7)
-		_puddle.scale = Vector3(r, 1.0, r)
+		_stream.bakis = head.rotation.x
 	else:
 		peeing = false
 	_stream.emitting = peeing
@@ -163,7 +156,7 @@ func bak(rel: Vector2, kat: float = 1.0) -> void:
 	if not enabled or bakis_kapali:
 		return
 	rotate_y(-rel.x * SENS * sens_mult * kat)
-	head.rotation.x = clampf(head.rotation.x - rel.y * SENS * sens_mult * kat, -1.4, 1.4)
+	head.rotation.x = clampf(head.rotation.x - ters * rel.y * SENS * sens_mult * kat, -1.4, 1.4)
 
 
 func _physics_process(delta: float) -> void:
@@ -197,7 +190,9 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Eğilme: Ctrl basılıyken; kalkarken tepede yer var mı bak
-	var want_crouch := enabled and Input.is_action_pressed("crouch")
+	if egil_kalici and enabled and Input.is_action_just_pressed("crouch"):
+		_egik = not _egik
+	var want_crouch := enabled and (_egik if egil_kalici else Input.is_action_pressed("crouch"))
 	if want_crouch and not crouching:
 		_set_crouch(true)
 	elif not want_crouch and crouching and _can_stand():
@@ -258,9 +253,9 @@ func _process(delta: float) -> void:
 		if flash_on and not frozen:
 			battery = maxf(battery - BATTERY_DRAIN * flash_kat * delta, 0.0)
 		var on := flash_on and battery > 0.0
-		if on and flash_flicker > 0.05 and randf() < flash_flicker * 0.25:
+		if titreme and on and flash_flicker > 0.05 and randf() < flash_flicker * 0.25:
 			on = false
-		if on and battery < 15.0 and randf() < 0.06 + (15.0 - battery) * 0.01:
+		if titreme and on and battery < 15.0 and randf() < 0.06 + (15.0 - battery) * 0.01:
 			on = false
 		if on and battery < 30.0:
 			flash.light_energy = lerpf(0.35, 1.0, battery / 30.0) * _flash_base
@@ -276,10 +271,10 @@ func _process(delta: float) -> void:
 	var amp := 0.045 * clampf(hv / 3.4, 0.0, 1.6)
 	var target_y := _head_h + sin(_bob_t) * amp * (0.4 if crouching else 1.0)
 	head.position.y = lerpf(head.position.y, target_y, 12.0 * delta)
-	head.rotation.z = sin(_bob_t * 0.5) * amp * 0.15 + (randf() - 0.5) * 0.025 * shake
+	head.rotation.z = sin(_bob_t * 0.5) * amp * 0.15 + (randf() - 0.5) * 0.025 * shake * sarsinti
 	if quake > 0.01:
-		cam.h_offset = (randf() - 0.5) * 0.07 * quake
-		cam.v_offset = (randf() - 0.5) * 0.07 * quake
+		cam.h_offset = (randf() - 0.5) * 0.07 * quake * sarsinti
+		cam.v_offset = (randf() - 0.5) * 0.07 * quake * sarsinti
 	elif cam.h_offset != 0.0:
 		cam.h_offset = 0.0
 		cam.v_offset = 0.0

@@ -1,6 +1,5 @@
-Bu klasördeki modeller bu oyun için Blender'da (Python koduyla) yapıldı:
+Oyunun modelleri exe'nin içindedir ve bu oyun için Blender'da (Python koduyla) yapıldı:
+canavar, karakter (Tahir), elif, eller, ogretmen0-4  ->  repodaki blender/ klasörü
 
-canavar.glb  - çenesi kopuk yaratık   (blender/canavar.py)
-karakter.glb - Tahir, çantalı öğrenci  (blender/karakter.py)
-
-İkisinde de "walk" ve "idle" animasyonları var.
+Kendi modelini denemek için bu klasöre ozel_canavar.glb ya da ozel_karakter.glb koy
+("walk" ve "idle" animasyonları olmalı).

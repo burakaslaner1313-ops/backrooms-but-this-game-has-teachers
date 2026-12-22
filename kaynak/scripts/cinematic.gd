@@ -139,6 +139,7 @@ func _ready() -> void:
 func play(shots: Array, parent: Node3D, on_done: Callable) -> void:
 	_kill_fade()
 	_shots = shots
+	adimli = false
 	_on_done = on_done
 	_i = 0
 	_t = 0.0
@@ -159,9 +160,16 @@ func play(shots: Array, parent: Node3D, on_done: Callable) -> void:
 	_apply(0.0)
 
 
+var adimli := false        # sonlarda atlama tek sahne ilerletir
+
+
 func skip() -> void:
 	if credits_playing:
 		_finish_credits()
+	elif playing and adimli and _i < _shots.size() - 1:
+		_i += 1
+		_t = 0.0
+		_fired.clear()
 	elif playing:
 		_finish()
 
@@ -389,3 +397,7 @@ func _kill_fade() -> void:
 	if _fade_tw != null and _fade_tw.is_valid():
 		_fade_tw.kill()
 	_fade_tw = null
+
+
+func altyazi_boy(k: float) -> void:
+	_sub.add_theme_font_size_override("font_size", int(27.0 * k))

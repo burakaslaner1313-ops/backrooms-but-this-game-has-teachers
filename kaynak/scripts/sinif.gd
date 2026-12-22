@@ -509,9 +509,9 @@ func ust_ciz(c: Control) -> void:
 	var alt := ""
 	match durum:
 		"sinav":
-			alt = "Şıkka bak ve tıkla   ·   Solunda Kerem'in kağıdı var"
+			alt = ("Şıkka bak ve SEÇ" if main.mobil else "Şıkka bak ve tıkla") + "   ·   Solunda Kerem'in kağıdı var"
 			if _uzeri == 99:
-				alt = "Kağıdı teslim et: tıkla"
+				alt = "Kağıdı teslim et: " + ("SEÇ" if main.mobil else "tıkla")
 			var k := Vector2(m.x, 74)
 			var goz := Color(1.0, 0.3, 0.2) if _goruyor else Color(0.6, 0.9, 0.6, 0.6)
 			c.draw_circle(k, 30, Color(0, 0, 0, 0.5), true, -1.0, true)
@@ -521,9 +521,9 @@ func ust_ciz(c: Control) -> void:
 			c.draw_string(i, k + Vector2(-90, 50), "Hoca sana bakıyor" if _goruyor else "Hoca bakmıyor", HORIZONTAL_ALIGNMENT_CENTER, 180, 14, goz.lerp(krem, 0.4))
 			c.draw_string(f, Vector2(sz.x - 170, 60), "%d:%02d" % [int(sure) / 60, int(sure) % 60], HORIZONTAL_ALIGNMENT_RIGHT, 130, 30, krem if sure > 20 else Color(1, 0.4, 0.3))
 		"ptu":
-			alt = "Telefon: A / D   ·   Hoca tahtaya dönükken kaç: E"
+			alt = "Telefon: %s / %s   ·   Hoca tahtaya dönükken kaç: %s" % (["SOL", "SAĞ", "KAÇ"] if main.mobil else [main.tus("move_left"), main.tus("move_right"), main.tus("interact")])
 		"kacis":
-			alt = "BAHÇEYE KOŞ!   Shift"
+			alt = "BAHÇEYE KOŞ!" + ("" if main.mobil else "   " + main.tus("sprint"))
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 260, 5), Color(1, 1, 1, 0.15))
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 2.6 * main.player.stamina, 5), Color(1.0, 0.86, 0.45))
 	if alt != "":

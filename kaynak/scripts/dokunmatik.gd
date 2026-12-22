@@ -7,6 +7,10 @@ const RUN_AT := 1.25            # çubuğu halkanın dışına itince koşar
 const MOVES := ["move_left", "move_right", "move_forward", "move_back"]
 const PE_TUS := [[KEY_W, "W"], [KEY_S, "S"], [KEY_A, "A"], [KEY_D, "D"], [KEY_SPACE, "ZIPLA"], [KEY_C, "ÇÖMEL"], [KEY_Q, "DÖN"]]
 
+const Yazi := preload("res://scripts/yazi.gd")
+const Ikon := preload("res://scripts/ikon.gd")
+const BASILI := ["jump", "pee", "fart", "move_left", "move_right", "interact", "sec"]
+
 var main
 var _pad: Control
 var _mod := ""                  # "", "oyun", "ders", "beden", "ptu"
@@ -28,13 +32,17 @@ func _ready() -> void:
 
 
 func _hangi_mod() -> String:
-	if main.state != "play" or main.menu.current != "" or main.chat_open or main.diary_open or main.cine_active or main.player == null:
+	if main.state != "play" or main.menu.current != "" or main.chat_open or main.diary_open or main.cine_active or main.player == null or main.oy.tus_acik() or main.sonlar.acik:
 		return ""
 	if main.in_class:
 		if main.pe_active:
 			return "beden"
-		return "ptu" if main.lesson == "ptu" else "ders"
-	return "oyun"
+		match main.sinif.durum:
+			"sinav": return "ders"
+			"ptu": return "ptu"
+			"kacis", "bahce": return "kacis"
+		return "bos"
+	return "dolap" if main.oy.dolap != null else "oyun"
 
 
 func _process(_delta: float) -> void:
@@ -50,35 +58,56 @@ func _process(_delta: float) -> void:
 		_pad.queue_redraw()
 
 
-func _ekle(id: String, txt: String, pos: Vector2, r: float) -> void:
-	_btns.append({"id": id, "txt": txt, "pos": pos, "r": r})
+func _ekle(id: String, txt: String, pos: Vector2, r: float, simge: String = "") -> void:
+	_btns.append({"id": id, "txt": txt, "pos": pos, "r": r, "simge": simge})
 
 
 func _yerlestir() -> void:
 	_btns.clear()
 	var w := _boyut.x
 	var h := _boyut.y
-	if _mod == "":
+	if _mod == "" or _mod == "bos":
 		return
-	_ekle("menu", "II", Vector2(w - 64, 64), 32)
+	_ekle("menu", "II", Vector2(w - 56, 52), 28)
 	if main.online:
-		_ekle("chat", "SOHBET", Vector2(w - 150, 64), 34)
+		_ekle("chat", "SOHBET", Vector2(w - 130, 52), 32)
 	match _mod:
 		"oyun":
-			_ekle("jump", "ZIPLA", Vector2(w - 100, h - 95), 56)
-			_ekle("crouch", "EĞİL", Vector2(w - 225, h - 75), 46)
-			_ekle("pee", "İŞE", Vector2(w - 85, h - 225), 44)
-			_ekle("fart", "OSUR", Vector2(w - 205, h - 190), 46)
-			_ekle("flashlight", "FENER", Vector2(w - 85, h - 335), 42)
+			_ekle("interact", "KULLAN", Vector2(w - 235, h - 205), 54, "el")
+			_ekle("jump", "ZIPLA", Vector2(w - 88, h - 90), 52)
+			_ekle("crouch", "EĞİL", Vector2(w - 205, h - 72), 44)
+			_ekle("fart", "", Vector2(w - 90, h - 215), 42, "bulut")
+			_ekle("pee", "", Vector2(w - 90, h - 315), 38, "damla")
+			_ekle("flashlight", "FENER", Vector2(w - 185, h - 320), 38)
+			_ekle("emote", "", Vector2(w - 320, h - 90), 36, "yildiz")
+			var x := w - 215.0
+			if main.online:
+				x -= 80.0
+			for e in [["sise", "sise"], ["pil", "pil"], ["hap", "hap"], ["su", "sise"]]:
+				_ekle("canta_" + e[0], "AT" if e[0] == "sise" else "", Vector2(x, 52), 30, e[1])
+				x -= 72.0
+		"dolap":
+			_ekle("jump", "NEFES", Vector2(w - 100, h - 100), 60)
+			_ekle("interact", "ÇIK", Vector2(w - 250, h - 90), 48)
+		"ders":
+			_ekle("sec", "SEÇ", Vector2(w - 110, h - 110), 66)
+		"kacis":
+			pass
 		"beden":
 			for k in PE_TUS.size():
 				_ekle("pe%d" % k, PE_TUS[k][1], Vector2(w * 0.5 + (k - 3) * 135.0, h - 90), 58)
 		"ptu":
 			_ekle("move_left", "SOL", Vector2(120, h - 130), 72)
 			_ekle("move_right", "SAĞ", Vector2(295, h - 130), 72)
+			_ekle("interact", "KAÇ", Vector2(w - 110, h - 110), 62)
 
 
 func _input(event) -> void:
+	if main.oy != null and main.oy.emote.acik and event is InputEventScreenTouch and event.pressed:
+		main.oy.emote.dokun(event.position)
+		main._emote_bitir()
+		get_viewport().set_input_as_handled()
+		return
 	if _mod == "" or _mod != _hangi_mod():
 		return
 	if event is InputEventScreenTouch:
@@ -100,9 +129,9 @@ func _bas(i: int, p: Vector2) -> void:
 			_touch[i] = b["id"]
 			_dugme(str(b["id"]))
 			return
-	if _mod != "oyun":
+	if not _mod in ["oyun", "kacis", "ders", "ptu"]:
 		return
-	if p.x < _boyut.x * 0.45 and not _touch.values().has("stick"):
+	if _mod in ["oyun", "kacis"] and p.x < _boyut.x * 0.45 and not _touch.values().has("stick"):
 		_touch[i] = "stick"
 		_stick0 = p
 		_stick = Vector2.ZERO
@@ -118,6 +147,13 @@ func _dugme(id: String) -> void:
 			main._open_chat()
 		"flashlight":
 			main.player.flash_on = not main.player.flash_on
+		"emote":
+			main.oy.emote.ac()
+			main.player.bakis_kapali = true
+		"canta_sise":
+			main.oy.sise_at()
+		"canta_su", "canta_hap", "canta_pil":
+			main.oy.esya_kullan(id.substr(6))
 		"crouch":
 			_egil = not _egil
 			if _egil:
@@ -139,7 +175,7 @@ func _birak(i: int) -> void:
 	if id == "stick":
 		_stick = Vector2.ZERO
 		_yuru()
-	elif id in ["jump", "pee", "fart", "move_left", "move_right"]:
+	elif id in BASILI:
 		Input.action_release(id)
 
 
@@ -168,25 +204,42 @@ func _birak_hepsi() -> void:
 	_touch.clear()
 	_stick = Vector2.ZERO
 	_egil = false
-	for a in MOVES + ["sprint", "jump", "pee", "fart", "crouch"]:
+	for a in MOVES + BASILI + ["sprint", "crouch"]:
 		Input.action_release(a)
 
 
 func _ciz() -> void:
-	var f := ThemeDB.fallback_font
+	var f := Yazi.govde(650)
 	var basili := _touch.values()
-	if _mod == "oyun":
+	if _mod in ["oyun", "kacis"]:
 		var aktif: bool = basili.has("stick")
-		var c := _stick0 if aktif else Vector2(190, _boyut.y - 280)
-		_pad.draw_circle(c, STICK_R, Color(0, 0, 0, 0.22))
+		var c := _stick0 if aktif else Vector2(190, _boyut.y - 250)
+		_pad.draw_circle(c, STICK_R, Color(0, 0, 0, 0.22), true, -1.0, true)
 		_pad.draw_arc(c, STICK_R, 0.0, TAU, 48, Color(1, 1, 1, 0.3 if aktif else 0.15), 2.0, true)
 		var u := _stick.limit_length(STICK_R * 1.35)
 		var kos := _stick.length() > STICK_R * RUN_AT
-		_pad.draw_circle(c + u, 38.0, Color(1.0, 0.5, 0.35, 0.5) if kos else Color(1, 1, 1, 0.3 if aktif else 0.14))
+		_pad.draw_circle(c + u, 38.0, Color(1.0, 0.5, 0.35, 0.5) if kos else Color(1, 1, 1, 0.3 if aktif else 0.14), true, -1.0, true)
 	for b in _btns:
-		var on: bool = basili.has(b["id"]) or (b["id"] == "crouch" and _egil)
+		var id: String = b["id"]
+		var on: bool = basili.has(id) or (id == "crouch" and _egil)
 		var r: float = b["r"]
 		var p: Vector2 = b["pos"]
-		_pad.draw_circle(p, r, Color(1.0, 0.84, 0.32, 0.45) if on else Color(0, 0, 0, 0.35))
-		_pad.draw_arc(p, r, 0.0, TAU, 40, Color(1, 1, 1, 0.35), 2.0, true)
-		_pad.draw_string(f, p + Vector2(-r, 6), str(b["txt"]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 16, Color(1, 1, 1, 0.8))
+		var a := 0.85
+		if id == "interact" and _mod == "oyun":
+			a = 1.0 if main.oy.odaktaki != null else 0.25
+		var adet := -1
+		if id.begins_with("canta_"):
+			adet = int(main.oy.canta.get(id.substr(6), 0))
+			a = 0.9 if adet > 0 else 0.25
+		var parla := on or (id == "interact" and a == 1.0)
+		_pad.draw_circle(p, r, Color(1.0, 0.84, 0.32, 0.45) if parla else Color(0, 0, 0, 0.38), true, -1.0, true)
+		_pad.draw_arc(p, r, 0.0, TAU, 40, Color(1, 1, 1, 0.3 * a), 1.6, true)
+		var txt: String = b["txt"]
+		if b["simge"] != "":
+			Ikon.ciz(_pad, b["simge"], p - Vector2(0, 7 if txt != "" else 0), r * 0.42, Color(1, 1, 1, a))
+			if txt != "":
+				_pad.draw_string(f, p + Vector2(-r, r * 0.66), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 11, Color(1, 1, 1, a))
+		else:
+			_pad.draw_string(f, p + Vector2(-r, 6), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, a))
+		if adet >= 0:
+			_pad.draw_string(f, p + Vector2(r - 14, r - 2), str(adet), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.84, 0.42, a))
