@@ -3,6 +3,7 @@ extends Node3D
 ## Yandaki arkadaşının kağıdına bakabilirsin ama hoca görürse direkt yenilirsin.
 ## PTU: hoca tahtaya dönükken kalkıp koridordan bahçeye kaçabilirsin.
 
+const Dil := preload("res://scripts/dil.gd")
 const FX := preload("res://scripts/fx.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
@@ -55,21 +56,21 @@ class Kagit extends Control:
 			draw_line(Vector2(40, 190 + i * 40), Vector2(size.x - 40, 190 + i * 40), Color(0.55, 0.65, 0.8, 0.13), 1.5)
 		draw_line(Vector2(66, 0), Vector2(66, size.y), Color(0.85, 0.3, 0.3, 0.25), 2.0)
 		var m := Color(0.13, 0.12, 0.13)
-		draw_string(k, Vector2(84, 74), baslik, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, m)
-		draw_string(f, Vector2(84, 122), "Adı Soyadı:", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, m)
+		draw_string(k, Vector2(84, 74), Dil.t(baslik), HORIZONTAL_ALIGNMENT_LEFT, -1, 38, m)
+		draw_string(f, Vector2(84, 122), Dil.t("Adı Soyadı:"), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, m)
 		draw_string(el, Vector2(232, 124), isim, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, Color(0.1, 0.16, 0.5))
 		draw_line(Vector2(84, 146), Vector2(size.x - 50, 146), m, 2.5)
 		for s in sorular.size():
 			var q: Dictionary = sorular[s]
 			var y := 196.0 + s * 205.0
-			draw_multiline_string(k, Vector2(84, y), "%d.  %s" % [s + 1, q["q"]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 130, 27, 2, m)
+			draw_multiline_string(k, Vector2(84, y), "%d.  %s" % [s + 1, Dil.t(q["q"])], HORIZONTAL_ALIGNMENT_LEFT, size.x - 130, 27, 2, m)
 			for i in 4:
 				var p := Vector2(110 + (i % 2) * 330, y + 84 + (i / 2) * 58)
 				var ustunde := uzeri == s * 4 + i
 				if ustunde:
 					draw_rect(Rect2(p + Vector2(-16, -34), Vector2(318, 50)), Color(1.0, 0.85, 0.3, 0.45))
 				draw_arc(p + Vector2(8, -9), 14.0, 0, TAU, 28, m, 2.5, true)
-				draw_string(f, p + Vector2(34, 0), "%s) %s" % [["A", "B", "C", "D"][i], q["options"][i]], HORIZONTAL_ALIGNMENT_LEFT, 268, 25, m)
+				draw_string(f, p + Vector2(34, 0), "%s) %s" % [["A", "B", "C", "D"][i], Dil.t(str(q["options"][i]))], HORIZONTAL_ALIGNMENT_LEFT, 268, 25, m)
 				if isaret[s] == i:
 					var c := Color(0.1, 0.16, 0.5)
 					for j in 7:
@@ -77,7 +78,7 @@ class Kagit extends Control:
 		if teslim:
 			var r := Rect2(size.x * 0.5 - 170, size.y - 88, 340, 60)
 			draw_rect(r, Color(0.2, 0.45, 0.25) if uzeri == 99 else Color(0.16, 0.16, 0.17))
-			draw_string(k, r.position + Vector2(0, 41), "KAĞIDI TESLİM ET", HORIZONTAL_ALIGNMENT_CENTER, 340, 27, Color.WHITE)
+			draw_string(k, r.position + Vector2(0, 41), Dil.t("KAĞIDI TESLİM ET"), HORIZONTAL_ALIGNMENT_CENTER, 340, 27, Color.WHITE)
 		if not_yazi != "":
 			draw_string(el, Vector2(size.x - 330, 110), not_yazi, HORIZONTAL_ALIGNMENT_CENTER, 300, 84, Color(0.8, 0.08, 0.06))
 
@@ -185,7 +186,7 @@ func basla(l: String, h: Node3D) -> void:
 
 
 func _sorular() -> void:
-	var bank: Array = {"kimya": main.CHEM, "biyoloji": main.BIO}.get(ders, main.ENG)
+	var bank: Array = {"kimya": main.CHEM, "biyoloji": main.BIO}.get(ders, Dil.ENG_SORU if Dil.ingilizce else main.ENG)
 	main.exam = main._bank_qs(bank, "", 4)
 	_kagit.sorular = main.exam
 	_kagit.baslik = "%s SINAVI" % main.LESSON_NAMES.get(ders, "")
@@ -518,7 +519,7 @@ func ust_ciz(c: Control) -> void:
 			Ikon.ciz(c, "goz", k, 17, goz)
 			if supheli > 0.0:
 				c.draw_arc(k, 26, -PI * 0.5, -PI * 0.5 + TAU * supheli, 48, Color(1, 0.25, 0.15), 5.0, true)
-			c.draw_string(i, k + Vector2(-90, 50), "Hoca sana bakıyor" if _goruyor else "Hoca bakmıyor", HORIZONTAL_ALIGNMENT_CENTER, 180, 14, goz.lerp(krem, 0.4))
+			c.draw_string(i, k + Vector2(-90, 50), Dil.t("Hoca sana bakıyor" if _goruyor else "Hoca bakmıyor"), HORIZONTAL_ALIGNMENT_CENTER, 180, 14, goz.lerp(krem, 0.4))
 			c.draw_string(f, Vector2(sz.x - 170, 60), "%d:%02d" % [int(sure) / 60, int(sure) % 60], HORIZONTAL_ALIGNMENT_RIGHT, 130, 30, krem if sure > 20 else Color(1, 0.4, 0.3))
 		"ptu":
 			alt = "Telefon: %s / %s   ·   Hoca tahtaya dönükken kaç: %s" % (["SOL", "SAĞ", "KAÇ"] if main.mobil else [main.tus("move_left"), main.tus("move_right"), main.tus("interact")])
@@ -527,4 +528,4 @@ func ust_ciz(c: Control) -> void:
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 260, 5), Color(1, 1, 1, 0.15))
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 2.6 * main.player.stamina, 5), Color(1.0, 0.86, 0.45))
 	if alt != "":
-		c.draw_string(f, Vector2(0, sz.y - 62), alt, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, krem)
+		c.draw_string(f, Vector2(0, sz.y - 62), Dil.t(alt), HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, krem)

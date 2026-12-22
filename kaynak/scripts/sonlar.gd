@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Elif'in kapısındaki seçim ve beş ayrı sonun sahneleri.
 
+const Dil := preload("res://scripts/dil.gd")
 const Story := preload("res://scripts/story.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
@@ -82,8 +83,8 @@ func _secenek(ad: String, alt: String, simge: String, kimlik: String) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.draw.connect(func() -> void:
 		Ikon.ciz(b, simge, Vector2(42, 37), 16.0, ALTIN)
-		b.draw_string(Yazi.govde(650), Vector2(80, 33), ad, HORIZONTAL_ALIGNMENT_LEFT, 520, 21, KREM)
-		b.draw_string(Yazi.govde(450), Vector2(80, 55), alt, HORIZONTAL_ALIGNMENT_LEFT, 520, 15, Color(KREM, 0.6))
+		b.draw_string(Yazi.govde(650), Vector2(80, 33), Dil.t(ad), HORIZONTAL_ALIGNMENT_LEFT, 520, 21, KREM)
+		b.draw_string(Yazi.govde(450), Vector2(80, 55), Dil.t(alt), HORIZONTAL_ALIGNMENT_LEFT, 520, 15, Color(KREM, 0.6))
 	)
 	b.pressed.connect(func() -> void: _sec(kimlik))
 	_kutu.add_child(b)

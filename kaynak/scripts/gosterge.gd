@@ -1,6 +1,7 @@
 extends Control
 ## Oyun içi gösterge paneli: tek Control üstüne çizilir.
 
+const Dil := preload("res://scripts/dil.gd")
 const Ikon := preload("res://scripts/ikon.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const ALTIN := Color(1.0, 0.84, 0.42)
@@ -42,6 +43,7 @@ func _yum(k: String, hedef: float) -> float:
 
 
 func _yaz(f: Font, p: Vector2, t: String, boy: int, c: Color, hiza: int = HORIZONTAL_ALIGNMENT_LEFT, w: float = -1.0) -> void:
+	t = Dil.t(t)
 	draw_string(f, p + Vector2(0, 1.5), t, hiza, w, boy, Color(0, 0, 0, 0.6 * c.a))
 	draw_string(f, p, t, hiza, w, boy, c)
 
@@ -69,10 +71,10 @@ func _draw() -> void:
 	# ---------------- sol üst: katman + görev
 	var satir: String = oy.gorev_yazi()
 	var alt: String = oy.gorev_alt()
-	var w := maxf(f.get_string_size(satir, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x, ince.get_string_size(alt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
+	var w := maxf(f.get_string_size(Dil.t(satir), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x, ince.get_string_size(Dil.t(alt), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
 	draw_rect(Rect2(28, 30, 3, 74), ALTIN)
 	_yaz(b, Vector2(42, 54), "KATMAN " + main.level_name(), 30, KREM)
-	_yaz(ince, Vector2(43, 72), str(main.world.theme_name).to_upper().replace("I", "I"), 12, Color(ALTIN, 0.85))
+	_yaz(ince, Vector2(43, 72), Dil.t(str(main.world.theme_name)).to_upper().replace("I", "I"), 12, Color(ALTIN, 0.85))
 	var x := 43.0
 	if main.max_lives > 0:
 		var can := clampi(int(main.lives.get(main.my_id, main.max_lives)), 0, 5)
@@ -91,13 +93,12 @@ func _draw() -> void:
 		["enerji", "enerji", p.stamina / 100.0, Color(0.98, 0.86, 0.45), p.exhausted],
 		["akil", "beyin", oy.akil / 100.0, Color(0.72, 0.62, 0.95), oy.akil < 25.0],
 		["pil", "pil", p.battery / 100.0, Color(0.5, 0.85, 1.0), p.battery < 15.0],
-		["pee", "damla", p.pee / 100.0, Color(1.0, 0.78, 0.2), p.pee > 75.0],
 		["gaz", "bulut", 1.0 - p.fart_cd / 10.0, Color(0.62, 0.78, 0.35), false],
 	]
 	for i in gs.size():
 		var g: Array = gs[i]
 		_halka(Vector2(56 + i * 66, y0), r, g[0], g[1], g[2], g[3], g[4])
-		_yaz(ince, Vector2(56 + i * 66 - 33, y0 + 43), ["ENERJİ", "AKIL", "FENER", "ÇİŞ", "GAZ"][i], 10, Color(KREM, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 66)
+		_yaz(ince, Vector2(56 + i * 66 - 33, y0 + 43), ["ENERJİ", "AKIL", "FENER", "GAZ"][i], 10, Color(KREM, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 66)
 	# ---------------- sağ alt: çanta
 	if not main.mobil:
 		_canta(sz, f, ince)
@@ -111,7 +112,7 @@ func _draw() -> void:
 		draw_circle(c, 2.2, ALTIN, true, -1.0, true)
 		if e.tut > 0.0 and e.ilerleme > 0.0:
 			draw_arc(c, 17.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(e.ilerleme / e.tut, 0, 1), 48, ALTIN, 4.0, true)
-		var t: String = e.metin() + ("  (basılı tut)" if e.tut > 0.0 else "")
+		var t: String = Dil.t(e.metin()) + (Dil.t("  (basılı tut)") if e.tut > 0.0 else "")
 		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var tx := c.x - (tw + 38.0) * 0.5
 		_tus(Vector2(tx, c.y + 34), "" if main.mobil else main.tus("interact"), f)

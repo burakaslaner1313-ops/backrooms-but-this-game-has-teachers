@@ -6,6 +6,7 @@ extends Node3D
 ## herkes aynı haritayı kendisi üretir. Kovalayanların yapay zekası host'ta çalışır.
 ## Her oyuncu kendi konumunu diğerlerine gönderir.
 
+const Dil := preload("res://scripts/dil.gd")
 const WorldScript := preload("res://scripts/world.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const ChaserScript := preload("res://scripts/chaser.gd")
@@ -26,6 +27,7 @@ const Sonlar := preload("res://scripts/sonlar.gd")
 const Ayarlar := preload("res://scripts/ayarlar.gd")
 const MOD_ADLARI := ["Hikaye", "Sadece Kaç", "Kâbus"]
 const PORT := 7777
+const DONUS_KORUMA := 8.0   # dersten dönen oyuncu bu kadar saniye kovalanmaz
 const DISC_PORT := 7778
 const DISC_TAG := "BACKROOMS1"
 const MAX_PLAYERS := 8
@@ -64,6 +66,7 @@ var cfg := {
 	"ters_y": false,
 	"egil_kalici": false,
 	"titreme": true,
+	"dil": -1,             # -1: sistem diline göre
 	"ani_korku": true,
 	"cinematics": true,
 	"pages": [],
@@ -177,8 +180,6 @@ var _power_sent := false
 var _locked_msg_t := 0.0
 
 # Ses: nefes ve "ohh"
-var _was_peeing := false
-var _pee_at_start := 0.0
 
 # Katmanlar ve canlar
 const MAX_LEVEL := 10
@@ -191,9 +192,6 @@ var run_time := 0.0
 var lives := {}
 var level_info: Label
 var level_banner: Label
-var pee_bar: ProgressBar
-var pee_label: Label
-var _pee_warned := false
 var fart_label: Label
 
 # Sınıf / sınav
@@ -349,7 +347,6 @@ func _setup_input() -> void:
 	_add_key("sprint", [KEY_SHIFT])
 	_add_key("fart", [KEY_F])
 	_add_key("interact", [KEY_E])
-	_add_key("pee", [KEY_G])
 	_add_key("throw", [KEY_Q])
 	_add_key("item1", [KEY_1])
 	_add_key("item2", [KEY_2])
@@ -396,7 +393,7 @@ func tus(a: String) -> String:
 	var k := tus_kod(a)
 	var ad := {KEY_SPACE: "Boşluk", KEY_ENTER: "Enter", KEY_UP: "Yukarı", KEY_DOWN: "Aşağı", KEY_LEFT: "Sol ok", KEY_RIGHT: "Sağ ok"}
 	if ad.has(k):
-		return ad[k]
+		return Dil.t(ad[k])
 	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(k) if DisplayServer.get_name() != "headless" else k)
 
 
@@ -522,33 +519,6 @@ func _build_hud() -> void:
 	fart_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_game.add_child(fart_label)
 
-	pee_label = Label.new()
-	pee_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	pee_label.offset_left = 30
-	pee_label.offset_right = 360
-	pee_label.offset_top = -98
-	pee_label.offset_bottom = -74
-	pee_label.add_theme_font_size_override("font_size", 16)
-	pee_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
-	pee_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_game.add_child(pee_label)
-
-	pee_bar = ProgressBar.new()
-	pee_bar.show_percentage = false
-	pee_bar.max_value = 100.0
-	pee_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pee_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	pee_bar.offset_left = 30
-	pee_bar.offset_right = 460
-	pee_bar.offset_top = -72
-	pee_bar.offset_bottom = -60
-	var pbg := StyleBoxFlat.new()
-	pbg.bg_color = Color(0, 0, 0, 0.45)
-	var pfill := StyleBoxFlat.new()
-	pfill.bg_color = Color(1.0, 0.85, 0.1, 0.9)
-	pee_bar.add_theme_stylebox_override("background", pbg)
-	pee_bar.add_theme_stylebox_override("fill", pfill)
-	hud_game.add_child(pee_bar)
 
 	level_info = Label.new()
 	level_info.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -649,6 +619,10 @@ func save_settings() -> void:
 
 
 func apply_settings() -> void:
+	if int(cfg["dil"]) < 0:
+		cfg["dil"] = 0 if OS.get_locale_language() == "tr" else 1
+	if Dil.ornek == null or Dil.ingilizce != (int(cfg["dil"]) == 1):
+		Dil.sec(int(cfg["dil"]) == 1)
 	tuslari_uygula()
 	if audio != null:
 		audio.efekt = float(cfg["ses_efekt"])
@@ -801,6 +775,8 @@ func alive_targets() -> Array:
 	var out: Array = []
 	for id in status:
 		if status[id] == "alive":
+			if elapsed - float(return_t.get(id, -100.0)) < DONUS_KORUMA:
+				continue   # dersten yeni döndü
 			var n = _node_for(id)
 			if n != null and is_instance_valid(n):
 				out.append(n)
@@ -990,7 +966,6 @@ func _refresh_lobby() -> void:
 func open_pause() -> void:
 	if cine_active or diary_open:
 		return
-	audio.pee_on = false
 	menu.set_pause_info("Katman %s  -  %s\nElif'in günlüğü: %d / %d\nSüre: %s" % [level_name(), str(world.theme_name), _pages_found(), Story.PAGE_COUNT, _fmt_time(run_time + elapsed)])
 	audio.breath_level = 0.0
 	menu.show_panel("pause")
@@ -1324,12 +1299,10 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 	task_stage = 0 if world.gorev != "" else 2
 	_pending_fuses.clear()
 	_power_sent = false
-	_was_peeing = false
 	max_lives = int(conf.get("lives", 3))
 	lives.clear()
 	for lid in pinfo:
 		lives[lid] = max_lives if max_lives > 0 else UNLIMITED
-	_pee_warned = false
 	status.clear()
 	esc_times.clear()
 	_pending_bottles.clear()
@@ -1494,7 +1467,7 @@ func _host_tick() -> void:
 			var n = _node_for(id)
 			if n == null:
 				continue
-			if elapsed - float(return_t.get(id, -100.0)) < 4.0:
+			if elapsed - float(return_t.get(id, -100.0)) < DONUS_KORUMA:
 				continue
 			if n.hidden:
 				continue   # masanın altındaki oyuncu yakalanamaz
@@ -1514,7 +1487,6 @@ func _local_tick(delta: float) -> void:
 		_class_tick(delta)
 		return
 	stamina_bar.value = player.stamina
-	_update_pee(delta, me_alive)
 	_update_info_card()
 	fart_bar.value = 10.0 - player.fart_cd
 	if player.fart_cd > 0.0:
@@ -1608,36 +1580,6 @@ func _local_tick(delta: float) -> void:
 	_battery_tick(me_alive)
 
 
-func _update_pee(delta: float, me_alive: bool) -> void:
-	if me_alive and not player.peeing:
-		var rate := 0.0
-		for c in chasers:
-			if not c.active:
-				continue
-			var d := _hdist(c.global_position, player.global_position)
-			if d < 18.0:
-				rate = maxf(rate, 1.2)   # sesini duyuyorsun
-			var cp: Vector3 = c.global_position + Vector3(0, 1.4, 0)
-			if d < 30.0 and player.cam.is_position_in_frustum(cp) and _has_los(player.cam.global_position, cp):
-				rate = maxf(rate, 4.0)   # onu görüyorsun
-		player.pee = minf(player.pee + rate * delta, 100.0)
-	pee_bar.value = player.pee
-	pee_bar.modulate = Color(1.0, 0.45, 0.3) if player.pee >= 75.0 else Color.WHITE
-	audio.pee_on = player.peeing
-	if player.peeing:
-		pee_label.text = "İşiyorsun..."
-	elif player.pee >= 25.0:
-		pee_label.text = "%s basılı tut: işe   ·   hız %%%d" % [tus("pee"), int(round(player.pee_speed_mult() * 100.0))]
-	else:
-		pee_label.text = ""
-	pee_label.visible = pee_label.text != ""
-	if player.pee >= 75.0 and not _pee_warned:
-		_pee_warned = true
-		_msg("Çok sıkıştın, yavaşlıyorsun! %s basılı tutup işe." % ("İŞE düğmesine" if mobil else tus("pee") + " tuşuna"), 4.0)
-	elif player.pee < 50.0:
-		_pee_warned = false
-
-
 func _has_los(a: Vector3, b: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(a, b)
 	q.exclude = [player.get_rid()]
@@ -1664,7 +1606,7 @@ func _net_sync(delta: float) -> void:
 	if _sync_t > 0.0:
 		return
 	_sync_t = 0.05
-	rpc("_pstate", player.global_position, player.rotation.y, player.peeing, player.flash_on, player.crouching, player.hidden)
+	rpc("_pstate", player.global_position, player.rotation.y, player.flash_on, player.crouching, player.hidden)
 	if multiplayer.is_server():
 		var data := PackedFloat32Array()
 		for c in chasers:
@@ -1678,12 +1620,11 @@ func _net_sync(delta: float) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _pstate(pos: Vector3, rot: float, is_peeing: bool, is_flash: bool, is_crouch: bool, is_hidden: bool) -> void:
+func _pstate(pos: Vector3, rot: float, is_flash: bool, is_crouch: bool, is_hidden: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if puppets.has(id):
 		puppets[id].net_pos = pos
 		puppets[id].net_rot = rot
-		puppets[id].peeing = is_peeing
 		puppets[id].flash_on = is_flash
 		puppets[id].crouching = is_crouch
 		puppets[id].hidden = is_hidden
@@ -1772,7 +1713,6 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 			oy.dolaptan_cik(true)
 		_caught_level = true
 		audio.sting()
-		audio.pee_on = false
 		var c = chasers[ci] if ci >= 0 and ci < chasers.size() else null
 		if c != null:
 			_jumpscare(c)
@@ -1785,10 +1725,7 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 				_msg("Yakalandın.", 3.0)
 			get_tree().create_timer(1.3).timeout.connect(func() -> void:
 				if state == "play" and tok == _exam_token and status.get(my_id, "") == "class":
-					if c != null and int(c.teacher_kind) >= 0:
-						_enter_class(c)
-					else:
-						_yeniden_uyan()
+					_enter_class(c)
 			)
 		else:
 			player.ghost = true
@@ -1869,7 +1806,6 @@ func _net_game_over(results: Dictionary, total: float, won: bool, lv: int) -> vo
 	hud_game.visible = false
 	audio.drone_vol = 0.0
 	audio.heart_rate = 0.0
-	audio.pee_on = false
 	audio.breath_level = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -2144,7 +2080,6 @@ func _enter_class(c) -> void:
 	audio.quake_vol = 0.0
 	audio.drone_vol = 0.0
 	audio.heart_rate = 0.0
-	audio.pee_on = false
 	audio.breath_level = 0.0
 	var outdoor := lesson == "beden"
 	if outdoor:
@@ -2353,19 +2288,6 @@ func _pe_finish() -> void:
 
 
 ## Yaratığa yakalandın: gözünü haritanın uzak bir köşesinde açarsın
-func _yeniden_uyan() -> void:
-	flash.color = Color(0, 0, 0, 1)
-	_uzaga_isinla()
-	player.enabled = true
-	oy.akil = maxf(oy.akil - 18.0, 8.0)
-	var tw := create_tween()
-	tw.tween_interval(0.8)
-	tw.tween_property(flash, "color", Color(0, 0, 0, 0), 2.2)
-	_story_line(["Tahir: Neredeyim... Kolumda çizikler var.", "Tahir: Beni bıraktı. Neden bıraktı?", "Tahir: Bir an... adımı söyledi sandım."][randi() % 3], 4.5)
-	_prev_chasing = false
-	_to_host("_req_return")
-
-
 func _leave_class(text: String) -> void:
 	in_class = false
 	pe_active = false
@@ -2530,6 +2452,7 @@ var _chat_show_t := 0.0
 
 func _build_chat_ui() -> void:
 	chat_box = Label.new()
+	chat_box.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	chat_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	chat_box.offset_left = 30
 	chat_box.offset_right = 560
@@ -2857,14 +2780,6 @@ func _update_body_sounds(_delta: float) -> void:
 	elif player.stamina < 45.0:
 		tired = clampf((45.0 - player.stamina) / 45.0, 0.0, 1.0) * 0.8
 	audio.breath_level = tired
-	# İşeme bitince "ohh"
-	if player.peeing and not _was_peeing:
-		_pee_at_start = player.pee
-	if _was_peeing and not player.peeing:
-		if _pee_at_start - player.pee >= 15.0:
-			audio.oh()
-			_ach("oh")
-	_was_peeing = player.peeing
 	# Yaratık yakınken fener titrer
 	var near := 0.0
 	for c in chasers:
@@ -3061,7 +2976,6 @@ func _restyle_hud() -> void:
 	sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats.add_child(sv)
 	_stat_row(sv, "ENERJİ", stamina_bar, Color(0.95, 0.88, 0.6))
-	_stat_row(sv, "İŞEME", pee_bar, Color(1.0, 0.82, 0.15))
 	fart_bar = ProgressBar.new()
 	fart_bar.max_value = 10.0
 	fart_bar.value = 10.0
@@ -3072,9 +2986,6 @@ func _restyle_hud() -> void:
 	battery_bar.value = 100.0
 	battery_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stat_row(sv, "FENER", battery_bar, Color(0.6, 0.85, 1.0))
-	_reparent(pee_label, sv)
-	pee_label.add_theme_font_override("font", hud_font)
-	pee_label.add_theme_font_size_override("font_size", 13)
 	fart_label.visible = false
 
 	# --- Mesajlar: üstte ortada hap kutu
@@ -3167,7 +3078,7 @@ func _level_intro_ui() -> void:
 		_msg("Çıkışı bul.", 5.0)
 	var teaser := str(Story.LEVEL_TEASERS[clampi(level - 1, 0, Story.LEVEL_TEASERS.size() - 1)])
 	if level == HARD_LEVEL:
-		teaser = "Burası çok tehlikeli. " + teaser
+		teaser = Dil.t("Burası çok tehlikeli. ") + Dil.t(teaser)
 	_show_banner("KATMAN %s\n%s" % [level_name(), str(world.theme_name)], teaser)
 
 
@@ -3379,7 +3290,6 @@ func _cine_start() -> void:
 	audio.drone_vol = 0.0
 	audio.heart_rate = 0.0
 	audio.breath_level = 0.0
-	audio.pee_on = false
 
 
 func _cine_back_to_player() -> void:
@@ -3894,7 +3804,7 @@ func _ptu_draw() -> void:
 		bg = Color(0.5, 0.08, 0.08)
 	ptu_phone.draw_rect(scr, bg)
 	var font: Font = ThemeDB.fallback_font
-	ptu_phone.draw_string(font, Vector2(14, 28), "KAÇ!   Puan: %d" % _ptu_score, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.9))
+	ptu_phone.draw_string(font, Vector2(14, 28), Dil.t("KAÇ!   Puan: %d" % _ptu_score), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.9))
 	for bv in _ptu_blocks:
 		var b: Vector3 = bv
 		var p := scr.position + Vector2(b.x * scr.size.x - 12, b.y * scr.size.y - 12)
@@ -3904,7 +3814,7 @@ func _ptu_draw() -> void:
 	ptu_phone.draw_circle(Vector2(sz.x * 0.5, sz.y - 20), 9, Color(0.2, 0.2, 0.22))
 	if _ptu_warn > 0.0 or _ptu_look > 0.0:
 		ptu_phone.draw_rect(scr, Color(0.8, 0.0, 0.0, 0.35))
-		ptu_phone.draw_string(font, scr.position + Vector2(0, scr.size.y * 0.45), "!!! ÖĞRETMEN !!!", HORIZONTAL_ALIGNMENT_CENTER, scr.size.x, 22, Color(1, 0.9, 0.9))
+		ptu_phone.draw_string(font, scr.position + Vector2(0, scr.size.y * 0.45), Dil.t("!!! ÖĞRETMEN !!!"), HORIZONTAL_ALIGNMENT_CENTER, scr.size.x, 22, Color(1, 0.9, 0.9))
 
 
 # ================================================================ öğretmen dosyaları (hikaye)

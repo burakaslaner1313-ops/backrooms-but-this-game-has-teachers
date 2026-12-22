@@ -136,18 +136,3 @@ kaydet("gaz2", gaz(1.35, 78, 44, 0.55, 0.12), 0.85)
 kaydet("gaz3", gaz(0.42, 165, 120, 0.15, 0.0), 0.8)
 kaydet("gaz4", gaz(1.8, 60, 120, 0.4, 0.22), 0.85)
 
-# işeme: sert zemine çarpan ince akıntı (hışırtı) + birikintide patlayan kabarcıklar
-n = 4.0
-t = T(n)
-s = 0.42 * bp(G(len(t)), 1600, 7500) * (0.8 + 0.3 * np.sin(2 * np.pi * 1.7 * t) * np.sin(2 * np.pi * 4.1 * t))
-for _ in range(760):
-    i = int(R.random() * (len(t) - SR * 0.06))
-    m = int(SR * (0.008 + 0.028 * R.random()))
-    tt = np.arange(m) / SR
-    fr = 480 * 2 ** (2.6 * R.random())
-    s[i:i + m] += np.sin(2 * np.pi * (fr * tt + fr * 5 * tt ** 2)) * np.exp(-tt * 130) * np.minimum(1, tt * 2500) * 0.55 * R.random() ** 1.5
-z = int(SR * 0.4)                                    # uç uca kesintisiz döngü
-s[:z] = s[:z] * np.linspace(0, 1, z) + s[-z:] * np.linspace(1, 0, z)
-s = s[:-z]
-s = s / np.abs(s).max() * 0.6
-(s * 32767).astype("<i2").tofile(f"{OUT}/cis.pcm")

@@ -544,7 +544,6 @@ func esya_kullan(ad: String) -> void:
 		"su":
 			p.stamina = 100.0
 			p.exhausted = false
-			p.pee = minf(p.pee + 15.0, 100.0)
 			akil = minf(akil + 14.0, 100.0)
 			main.audio.cal("damla")
 			main._msg("Badem suyu içtin.", 2.0)

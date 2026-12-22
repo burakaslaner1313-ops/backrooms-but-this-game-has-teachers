@@ -2,10 +2,11 @@ extends CanvasLayer
 ## Tüm menüler: modern ana menü, ayarlar, çok oyunculu, lobi (sohbetli),
 ## duraklatma, sonuç ve bilgi kutusu.
 
+const Dil := preload("res://scripts/dil.gd")
 const ACCENT := Color(1.0, 0.84, 0.32)
 const TEXT := Color(0.96, 0.94, 0.88)
 const MUTED := Color(0.75, 0.72, 0.64)
-const VERSION := "v6.0"
+const VERSION := "v6.1"
 const Story := preload("res://scripts/story.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
@@ -456,6 +457,25 @@ func _build_main() -> void:
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.3))
 
+	# Dil düğmesi: her iki dilde de okunur
+	var db := Button.new()
+	db.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	db.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	db.offset_left = -390
+	db.offset_right = -250
+	db.offset_top = -72
+	db.offset_bottom = -32
+	db.add_theme_font_size_override("font_size", 16)
+	var yaz := func() -> void: db.text = "Türkçe" if Dil.ingilizce else "English"
+	yaz.call()
+	db.pressed.connect(func() -> void:
+		main.cfg["dil"] = 0 if Dil.ingilizce else 1
+		main.apply_settings()
+		main.save_settings()
+	)
+	db.draw.connect(func() -> void: yaz.call_deferred())
+	root.add_child(db)
+
 	# Sağda: KAYIP afişi
 	_build_missing_poster(root)
 
@@ -696,6 +716,7 @@ func _build_lobby() -> void:
 	var cl := _lbl(right, "SOHBET", 14)
 	cl.add_theme_color_override("font_color", ACCENT)
 	lobby_chat = RichTextLabel.new()
+	lobby_chat.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	lobby_chat.custom_minimum_size = Vector2(500, 190)
 	lobby_chat.scroll_following = true
 	lobby_chat.bbcode_enabled = false
@@ -829,7 +850,7 @@ func _gunluk_sayfa(no: int) -> void:
 				alt = "Çekmecelerde, dolaplarda."
 				if on:
 					ad = str(Story.BELGE_BASLIK[k])
-					alt = str(Story.BELGELER[k]).replace("\n", " ").left(60) + "..."
+					alt = Dil.t(str(Story.BELGELER[k])).replace("\n", " ").left(60) + "..."
 					cb = open_belge.bind(k)
 			3:
 				alt = str(Story.SONLAR[k][2])
@@ -1066,7 +1087,7 @@ func _yardim() -> String:
 	if main.mobil:
 		return "Sol taraf: yürü (halkanın dışına itince koş)\nSağ taraf: bak\nDüğmeler sağ altta, çanta üstte"
 	var t := ""
-	for d in [["interact", "etkileşim"], ["sprint", "koş"], ["crouch", "eğil (sessiz)"], ["jump", "zıpla"], ["flashlight", "fener"], ["throw", "şişe at"], ["emote", "hareketler"], ["fart", "osur"], ["pee", "işe (basılı)"]]:
+	for d in [["interact", "etkileşim"], ["sprint", "koş"], ["crouch", "eğil (sessiz)"], ["jump", "zıpla"], ["flashlight", "fener"], ["throw", "şişe at"], ["emote", "hareketler"], ["fart", "osur"]]:
 		t += "%s  %s      " % [main.tus(d[0]), d[1]]
 	return t
 

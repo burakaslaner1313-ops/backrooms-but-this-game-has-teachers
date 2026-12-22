@@ -7,7 +7,6 @@ const FX := preload("res://scripts/fx.gd")
 var player_name := "Oyuncu"
 var net_pos := Vector3.ZERO
 var net_rot := 0.0
-var peeing := false
 var flash_on := true
 var crouching := false
 var hidden := false
@@ -17,8 +16,6 @@ var _anim_walk := ""
 var _anim_idle := ""
 var _hum: Dictionary = {}
 
-const Cis := preload("res://scripts/cis.gd")
-var _stream
 var _legs: Array = []
 var _arms: Array = []
 var _torso: Node3D
@@ -149,6 +146,7 @@ func _finish_ready() -> void:
 
 	var lbl := Label3D.new()
 	lbl.text = player_name
+	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 44
 	lbl.pixel_size = 0.005
@@ -157,8 +155,6 @@ func _finish_ready() -> void:
 	lbl.position.y = 2.2
 	add_child(lbl)
 
-	_stream = Cis.new()
-	add_child(_stream)
 
 
 func _process(delta: float) -> void:
@@ -167,7 +163,6 @@ func _process(delta: float) -> void:
 	else:
 		global_position = global_position.lerp(net_pos, minf(1.0, 14.0 * delta))
 	rotation.y = lerp_angle(rotation.y, net_rot, minf(1.0, 14.0 * delta))
-	_stream.emitting = peeing and visible
 	_flash.visible = flash_on and visible
 
 	var mv := global_position - _last

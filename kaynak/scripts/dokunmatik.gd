@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Telefon / tablet kontrolleri: sol yarı yürüme çubuğu, sağ yarı bakış, sağda düğmeler.
 ## Tuşların yaptığı işi Input aksiyonlarına çevirir; oyun kodu aynı kalır.
 
+const Dil := preload("res://scripts/dil.gd")
 const STICK_R := 95.0
 const RUN_AT := 1.25            # çubuğu halkanın dışına itince koşar
 const MOVES := ["move_left", "move_right", "move_forward", "move_back"]
@@ -9,7 +10,7 @@ const PE_TUS := [[KEY_W, "W"], [KEY_S, "S"], [KEY_A, "A"], [KEY_D, "D"], [KEY_SP
 
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
-const BASILI := ["jump", "pee", "fart", "move_left", "move_right", "interact", "sec"]
+const BASILI := ["jump", "fart", "move_left", "move_right", "interact", "sec"]
 
 var main
 var _pad: Control
@@ -77,7 +78,6 @@ func _yerlestir() -> void:
 			_ekle("jump", "ZIPLA", Vector2(w - 88, h - 90), 52)
 			_ekle("crouch", "EĞİL", Vector2(w - 205, h - 72), 44)
 			_ekle("fart", "", Vector2(w - 90, h - 215), 42, "bulut")
-			_ekle("pee", "", Vector2(w - 90, h - 315), 38, "damla")
 			_ekle("flashlight", "FENER", Vector2(w - 185, h - 320), 38)
 			_ekle("emote", "", Vector2(w - 320, h - 90), 36, "yildiz")
 			var x := w - 215.0
@@ -161,7 +161,7 @@ func _dugme(id: String) -> void:
 			else:
 				Input.action_release("crouch")
 		_:
-			if id.begins_with("pe") and id != "pee":
+			if id.begins_with("pe"):
 				main.pe_dokun(int(PE_TUS[int(id.substr(2))][0]))
 			else:
 				Input.action_press(id)
@@ -234,7 +234,7 @@ func _ciz() -> void:
 		var parla := on or (id == "interact" and a == 1.0)
 		_pad.draw_circle(p, r, Color(1.0, 0.84, 0.32, 0.45) if parla else Color(0, 0, 0, 0.38), true, -1.0, true)
 		_pad.draw_arc(p, r, 0.0, TAU, 40, Color(1, 1, 1, 0.3 * a), 1.6, true)
-		var txt: String = b["txt"]
+		var txt: String = Dil.t(b["txt"])
 		if b["simge"] != "":
 			Ikon.ciz(_pad, b["simge"], p - Vector2(0, 7 if txt != "" else 0), r * 0.42, Color(1, 1, 1, a))
 			if txt != "":

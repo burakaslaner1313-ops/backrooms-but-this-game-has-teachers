@@ -32,10 +32,7 @@ var _scr_ph := 0.0
 var _sting_env := 0.0
 var _sting_t := 0.0
 var _noise := 0.0
-var pee_on := false
 var efekt := 1.0
-var _cis_p: AudioStreamPlayer
-var _pee_amp := 0.0
 var breath_level := 0.0     # 0..1 yorgunluk nefesi
 
 # Fısıltı / kağıt hışırtısı
@@ -221,7 +218,6 @@ func reset() -> void:
 	drone_vol = 0.0
 	heart_rate = 0.0
 	hum_vol = 0.022
-	pee_on = false
 	breath_level = 0.0
 	_wh_t = -1.0
 	radyo(0.0)
@@ -333,17 +329,6 @@ func sting() -> void:
 
 
 func _process(delta: float) -> void:
-	_pee_amp = move_toward(_pee_amp, 1.0 if pee_on else 0.0, delta * (3.0 if pee_on else 2.0))
-	if _pee_amp > 0.0:
-		if _cis_p == null:
-			_cis_p = AudioStreamPlayer.new()
-			_cis_p.stream = _load_pcm("res://sounds/cis.pcm", true)
-			add_child(_cis_p)
-		if not _cis_p.playing:
-			_cis_p.play(randf() * 2.0)
-		_cis_p.volume_db = linear_to_db(maxf(_pee_amp * efekt * 0.7, 0.001))
-	elif _cis_p != null and _cis_p.playing:
-		_cis_p.stop()
 	# Yorgunluk nefesi (yumuşak geçişli)
 	if _breath_player != null and _breath_player.stream != null:
 		_breath_cur = move_toward(_breath_cur, breath_level, delta * 0.8)

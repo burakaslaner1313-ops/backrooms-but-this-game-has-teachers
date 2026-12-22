@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Sekmeli ayarlar ekranı. Satırlar tablodan kurulur; her değişiklik anında uygulanır.
 
+const Dil := preload("res://scripts/dil.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const ALTIN := Color(1.0, 0.84, 0.42)
 const KREM := Color(0.96, 0.94, 0.88)
@@ -27,6 +28,7 @@ const SEKME := [
 		["tuslar", "", "", "", null],
 	]],
 	["OYUN", [
+		["sec", "dil", "Dil", "Language", ["Türkçe", "English"]],
 		["ad", "name", "Oyuncu adı", "Çok oyunculuda ve sınav kağıdında görünür.", null],
 		["sec", "difficulty", "Zorluk", "Kovalayanların hızı ve sabrı.", ["Kolay", "Normal", "Zor"]],
 		["sec", "lives_mode", "Can sistemi", "", ["Sınırsız", "1 can", "3 can", "5 can"]],
@@ -44,7 +46,7 @@ const SEKME := [
 	]],
 ]
 const TUSLAR := [["move_forward", "İleri"], ["move_back", "Geri"], ["move_left", "Sol"], ["move_right", "Sağ"], ["sprint", "Koş"], ["crouch", "Eğil"], ["jump", "Zıpla / nefes tut"], ["interact", "Etkileşim"],
-	["flashlight", "Fener"], ["throw", "Şişe at"], ["item1", "Badem suyu iç"], ["item2", "Hap al"], ["item3", "Pil tak"], ["emote", "Hareket çarkı"], ["fart", "Osur"], ["pee", "İşe"], ["chat", "Sohbet"]]
+	["flashlight", "Fener"], ["throw", "Şişe at"], ["item1", "Badem suyu iç"], ["item2", "Hap al"], ["item3", "Pil tak"], ["emote", "Hareket çarkı"], ["fart", "Osur"], ["chat", "Sohbet"]]
 
 var main
 var _sekmeler: Array = []
@@ -262,10 +264,10 @@ func _tus_tablosu() -> void:
 		for n in [["normal", Color(1, 1, 1, 0.04)], ["hover", Color(1, 1, 1, 0.09)], ["pressed", Color(ALTIN, 0.2)]]:
 			b.add_theme_stylebox_override(n[0], kutu(n[1], 6))
 		b.draw.connect(func() -> void:
-			b.draw_string(Yazi.govde(500), Vector2(12, 27), t[1], HORIZONTAL_ALIGNMENT_LEFT, 170, 15, KREM)
+			b.draw_string(Yazi.govde(500), Vector2(12, 27), Dil.t(t[1]), HORIZONTAL_ALIGNMENT_LEFT, 170, 15, KREM)
 			var bekle := _bekleyen == ey
 			b.draw_style_box(kutu(ALTIN if bekle else Color(0, 0, 0, 0.45), 5), Rect2(188, 7, 92, 28))
-			b.draw_string(Yazi.govde(650), Vector2(190, 26), "Bas..." if bekle else main.tus(ey), HORIZONTAL_ALIGNMENT_CENTER, 88, 13, Color(0.1, 0.08, 0.03) if bekle else ALTIN)
+			b.draw_string(Yazi.govde(650), Vector2(190, 26), Dil.t("Bas...") if bekle else main.tus(ey), HORIZONTAL_ALIGNMENT_CENTER, 88, 13, Color(0.1, 0.08, 0.03) if bekle else ALTIN)
 		)
 		b.pressed.connect(func() -> void:
 			_bekleyen = ey

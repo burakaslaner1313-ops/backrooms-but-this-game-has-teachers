@@ -43,11 +43,6 @@ var _head_h := 1.6
 var _was_floor := true
 
 # İşeme
-const PEE_RATE := 20.0      # dolu bar 5 saniyede boşalır
-var pee := 0.0              # 0..100
-var peeing := false
-const Cis := preload("res://scripts/cis.gd")
-var _stream
 
 # El feneri (L tuşu)
 var flash: SpotLight3D
@@ -97,9 +92,6 @@ func _ready() -> void:
 	cam.current = true
 	head.add_child(cam)
 
-	_stream = Cis.new()
-	_stream.haric = [get_rid()]
-	add_child(_stream)
 
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.15, 0.0)
@@ -126,22 +118,6 @@ func _ready() -> void:
 	cam.add_child(dolgu)
 
 
-## Hız çarpanı: işeme barı doldukça yavaşlarsın.
-func pee_speed_mult() -> float:
-	return 1.0 - 0.55 * clampf(pee / 100.0, 0.0, 1.0)
-
-
-func _update_pee(delta: float) -> void:
-	var want := enabled and Input.is_action_pressed("pee") and pee > 0.0
-	if want:
-		pee = maxf(pee - PEE_RATE * delta, 0.0)
-		peeing = true
-		_stream.bakis = head.rotation.x
-	else:
-		peeing = false
-	_stream.emitting = peeing
-
-
 func _unhandled_input(event) -> void:
 	if not enabled:
 		return
@@ -162,14 +138,11 @@ func bak(rel: Vector2, kat: float = 1.0) -> void:
 func _physics_process(delta: float) -> void:
 	if frozen or kilitli:
 		velocity = Vector3.ZERO
-		_stream.emitting = false
-		peeing = false
 		return
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 
 	fart_cd = maxf(fart_cd - delta, 0.0)
-	_update_pee(delta)
 	if enabled and fart_cd <= 0.0 and Input.is_action_just_pressed("fart"):
 		var fwd := -transform.basis.z
 		fwd.y = 0.0
@@ -214,7 +187,7 @@ func _physics_process(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
 
-	_sprinting = enabled and Input.is_action_pressed("sprint") and input.length() > 0.1 and not exhausted and not peeing and not crouching
+	_sprinting = enabled and Input.is_action_pressed("sprint") and input.length() > 0.1 and not exhausted and not crouching
 	if _sprinting:
 		stamina = maxf(stamina - 8.0 * delta, 0.0)
 		if stamina <= 0.0:
@@ -227,9 +200,6 @@ func _physics_process(delta: float) -> void:
 	var spd := SPRINT if _sprinting else WALK
 	if exhausted:
 		spd = WALK * 0.7
-	spd *= pee_speed_mult()
-	if peeing:
-		spd *= 0.3
 	if crouching:
 		spd *= 0.5
 

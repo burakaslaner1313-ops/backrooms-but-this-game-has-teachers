@@ -1,4 +1,4 @@
-﻿BACKROOMS - Elif'in Günlüğü  (v6.0)
+﻿BACKROOMS - Elif'in Günlüğü  (v6.1)
 ===========================
 
 WINDOWS   Backrooms.exe'ye çift tıkla. Tek dosya, kurulum yok.
@@ -26,20 +26,25 @@ KATMANLAR
 TUŞLAR (Ayarlar > Kontrol'den değişir)
   WASD yürü · Shift koş · Ctrl eğil (sessiz) · Boşluk zıpla / dolapta nefes tut
   E etkileşim · L fener · Q şişe at · 1 badem suyu · 2 hap · 3 pil
-  B (basılı) hareket çarkı · F osur · G (basılı) işe · T sohbet · Esc menü
+  B (basılı) hareket çarkı · F osur · T sohbet · Esc menü
 
 DERSLER
-  Öğretmene yakalanırsan dersine girersin.
+  Yaratık ya da öğretmen, kim yakalarsa yakalasın sınıfa düşersin (bir can gider).
+  Son canında yakalanırsan oyun biter. Dersten dönünce 8 saniye kovalanmazsın.
   Sınav  Şıkka bakıp tıkla. Solundaki Kerem'in kağıdına bakabilirsin,
          ama hoca görürse oyun biter.
   PTU    Telefonla oyna ya da hoca tahtaya dönükken kalkıp bahçeye koş.
          Yakalanırsan doğrudan yenilirsin.
   Beden  Söylenen tuşa bas.
 
+DİL / LANGUAGE
+  Türkçe ve İngilizce: ana menüde sağ alttaki düğme ya da Ayarlar > Oyun > Dil.
+  English: use the button at the bottom right of the main menu.
+
 ÇOK OYUNCULU
   Yerel ağ: biri "Yerel Ağda Kur", diğerleri listeden katılır (UDP 7777-7778).
   İnternet: "İnternette Kur" der, arkadaşın IP adresinle katılır.
-  Herkes v6.0 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
+  Herkes v6.1 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
 
 KENDİ DOSYALARIN (exe'nin yanındaki klasörler)
   kovalayanlar/  PNG resimler (Ayarlar > Oyun > Öğretmen görünümü: PNG)

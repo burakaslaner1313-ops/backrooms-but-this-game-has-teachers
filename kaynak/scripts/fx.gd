@@ -106,9 +106,9 @@ void fragment() {
 		tw.tween_method(func(x: float) -> void: m.set_shader_parameter("guc", x), 1.0, 0.0, 2.6)
 		tw.parallel().tween_property(mi, "scale", Vector3.ONE * 1.7, 2.6)
 		tw.tween_callback(mi.queue_free)
-	world.get_tree().create_timer(6.0).timeout.connect(func() -> void:
-		if is_instance_valid(kok):
-			kok.queue_free())
+	var bitir := kok.create_tween()
+	bitir.tween_interval(6.0)
+	bitir.tween_callback(kok.queue_free)
 
 
 static var _isi_sh: Shader

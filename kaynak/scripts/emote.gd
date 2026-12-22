@@ -1,6 +1,7 @@
 extends Control
 ## Hareket çarkı: B basılıyken açılır, fareyle (ya da 1-8) seçilir.
 
+const Dil := preload("res://scripts/dil.gd")
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
 const LISTE := [["salla", "El salla", "el"], ["onay", "Tamam", "kalkan"], ["isaret", "Şuraya bak", "goz"], ["zafer", "Zafer", "yildiz"],
@@ -70,5 +71,5 @@ func _draw() -> void:
 		var m := c + Vector2.from_angle(a) * 152.0 * e
 		var r := Color(0.1, 0.08, 0.04) if s else Color(0.96, 0.94, 0.88)
 		Ikon.ciz(self, LISTE[i][2], m + Vector2(0, -12), 17.0, Color(r, _g))
-		draw_string(Yazi.govde(600), m + Vector2(-52, 24), LISTE[i][1], HORIZONTAL_ALIGNMENT_CENTER, 104, 13, Color(r, _g))
-	draw_string(Yazi.baslik(2), c + Vector2(-80, 9), "HAREKET", HORIZONTAL_ALIGNMENT_CENTER, 160, 26, Color(0.96, 0.94, 0.88, _g))
+		draw_string(Yazi.govde(600), m + Vector2(-52, 24), Dil.t(LISTE[i][1]), HORIZONTAL_ALIGNMENT_CENTER, 104, 13, Color(r, _g))
+	draw_string(Yazi.baslik(2), c + Vector2(-80, 9), Dil.t("HAREKET"), HORIZONTAL_ALIGNMENT_CENTER, 160, 26, Color(0.96, 0.94, 0.88, _g))
