@@ -34,6 +34,8 @@ func parlat(ad: String) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if main != null and main.player != null:
+		_ogret(delta)
 	for k in _parla.keys():
 		_parla[k] = maxf(_parla[k] - delta, 0.0)
 	_ciz_t -= delta
@@ -122,6 +124,7 @@ func _draw() -> void:
 		var tx := c.x - (tw + 38.0) * 0.5
 		_tus(Vector2(tx, c.y + 34), "" if main.mobil else main.tus("interact"), f)
 		_yaz(f, Vector2(tx + 36, c.y + 53), t, 17, KREM)
+	_ders_ciz(sz, f)
 	# ---------------- dolapta: nefes
 	if oy.dolap != null:
 		var bw := 260.0
@@ -163,3 +166,43 @@ func _canta(sz: Vector2, f: Font, ince: Font) -> void:
 		draw_string(f, rc.position + Vector2(0, 53), str(n), HORIZONTAL_ALIGNMENT_RIGHT, 51, 14, KREM if n > 0 else Color(1, 1, 1, 0.25))
 		draw_string(ince, rc.position + Vector2(8, 16), d[i][2], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(KREM, 0.55))
 		_yaz(ince, Vector2(rc.position.x, sz.y - 18), ["SU", "HAP", "PİL", "AT"][i], 10, Color(KREM, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 58)
+
+
+## İlk oyunda tuşları sırayla öğretir; her adım yapılınca ya da süresi dolunca sonrakine geçer
+const DERS := [["move_forward", "Yürü"], ["sprint", "Basılı tut: koş (ses çıkarır)"], ["flashlight", "El fenerini aç / kapat"], ["crouch", "Eğil: seni duyamazlar"], ["interact", "Çekmecelere bak ve karıştır"], ["emote", "Basılı tut: el hareketleri"]]
+var _ders := 0
+var _ders_t := 0.0
+var _ders_a := 0.0
+
+
+func _ogret(delta: float) -> void:
+	if bool(main.cfg["ogrendi"]) or main.online or main.level != 1 or main.state != "play" or main.cine_active or main.in_class or main.elapsed < 6.0:
+		_ders_a = 0.0
+		return
+	if _ders >= DERS.size():
+		main.cfg["ogrendi"] = true
+		main.save_settings()
+		return
+	_ders_t += delta
+	_ders_a = minf(_ders_a + delta * 3.0, 1.0)
+	if (_ders_t > 1.2 and Input.is_action_pressed(DERS[_ders][0])) or _ders_t > 16.0:
+		_ders += 1
+		_ders_t = 0.0
+		_ders_a = 0.0
+
+
+func _ders_ciz(sz: Vector2, f: Font) -> void:
+	if _ders_a <= 0.0 or _ders >= DERS.size():
+		return
+	var t := Dil.t(DERS[_ders][1])
+	var tus: String = "" if main.mobil else main.tus(DERS[_ders][0])
+	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var kw := maxf(f.get_string_size(tus, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 20.0, 34.0) if tus != "" else 0.0
+	var w := tw + kw + 46.0
+	var x := (sz.x - w) * 0.5
+	var y := sz.y * 0.63
+	draw_style_box(_panel, Rect2(x, y, w, 50))
+	if tus != "":
+		draw_rect(Rect2(x + 14, y + 10, kw, 30), Color(KREM, _ders_a))
+		draw_string(f, Vector2(x + 14, y + 31), tus, HORIZONTAL_ALIGNMENT_CENTER, kw, 16, Color(0.1, 0.09, 0.07))
+	_yaz(f, Vector2(x + kw + 26, y + 32), t, 18, Color(KREM, _ders_a))

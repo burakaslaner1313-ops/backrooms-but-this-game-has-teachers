@@ -2,6 +2,12 @@ extends RefCounted
 ## İngilizce çeviri: "Türkçe metin": "English text". %s ve %d sırası iki tarafta aynı kalmalı.
 
 const C := {
+	"Yürü": "Walk",
+	"Basılı tut: koş (ses çıkarır)": "Hold: run (makes noise)",
+	"El fenerini aç / kapat": "Turn the flashlight on / off",
+	"Eğil: seni duyamazlar": "Crouch: they can't hear you",
+	"Çekmecelere bak ve karıştır": "Look at drawers and search them",
+	"Basılı tut: el hareketleri": "Hold: hand gestures",
 	"Otomatik çözünürlük": "Automatic resolution",
 	"Oyun yavaşlarsa 3B görüntüyü kısa süreliğine küçültür. Yazılar hep net kalır.": "Shrinks the 3D image for a while if the game slows down. Text always stays sharp.",
 	"FPS sınırı": "FPS limit",
@@ -658,7 +664,6 @@ const C := {
 	"Fenerleri yak": "Light the lanterns",
 	"Sönük fenerleri bulup yak": "Find the dark lanterns and light them",
 	"Işık yolu açtı. Çıkış kapısını bul": "The light opened the way. Find the exit door",
-	"Yürü": "Walk",
 	"Eğer bunu okuyorsan, sen de düştün.\n\nAdım Elif. Okulun arka koridorunda bir duvara yaslandım ve duvar beni yuttu.\n\nBurada saat yok, gece yok. Sadece o vızıltı var. Yeşil ışıklı kapıyı ara.\n\nVe sakın koşma. Koşanları duyuyorlar.": "If you are reading this, you fell in too.\n\nI'm Elif. I leaned on a wall in the back corridor at school and the wall swallowed me.\n\nThere are no clocks here, no night. Only that hum. Look for the door with the green light.\n\nAnd don't run. They hear the ones who run.",
 	"Kapının üstündeki sayıyı gördün mü? 2155.\n\nİlk başta katman numarası sandım. Sonra duvarlara kazınmış isimleri saymaya başladım.\n\nTam 2155 isim vardı.\n\nSayılar katman değil. Sayılar, burada kalanlar.": "Did you see the number above the door? 2155.\n\nAt first I thought it was the level number. Then I started counting the names scratched into the walls.\n\nThere were exactly 2155 names.\n\nThe numbers aren't levels. The numbers are the ones who stayed.",
 	"Ahmet benimle birlikte düşmüştü.\n\nSesi duyunca koştu; ben bir masanın altına saklandım. Saatlerce bekledim.\n\nSonra onu gördüm. Ya da ondan geriye kalanı. Kolları yere kadar uzamıştı.\n\nBeni tanımadı.": "Ahmet fell in with me.\n\nWhen he heard the sound he ran; I hid under a table. I waited for hours.\n\nThen I saw him. Or what was left of him. His arms had grown all the way to the floor.\n\nHe didn't recognise me.",

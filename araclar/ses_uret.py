@@ -158,3 +158,45 @@ kb = np.exp(-t * 28) * np.sin(2 * np.pi * 52 * t)
 b = np.maximum(t - 0.2, 0)
 kb += 0.75 * np.exp(-b * 28) * np.sin(2 * np.pi * 46 * b)
 (kb * 0.95 * 32767).astype("<i2").tofile(f"{OUT}/kalp.pcm")
+
+# v7: katman eşyaları ve kovalamaca
+t = T(1.3)
+kor = sum(np.sign(np.sin(2 * np.pi * f * t)) * 0.3 + np.sin(2 * np.pi * f * t) for f in (311, 392))
+kaydet("korna", yanki(lp(kor, 1900) * np.minimum(1, t * 40) * np.minimum(1, (1.3 - t) * 14), 2.2, 0.5, 1600), 0.8)
+kaydet("boru", yanki(yerlestir(1.4, [(0, vur(148, [1, 2.32, 4.1, 6.7], 5.5, 0.25), 1), (0.31, vur(163, [1, 2.4, 4.4], 8, 0.2), 0.45)]), 2.6, 0.55, 1500), 0.7)
+kaydet("bip", yanki(np.sin(2 * np.pi * 980 * T(0.16)) * np.minimum(1, T(0.16) * 300) * np.minimum(1, (0.16 - T(0.16)) * 200), 1.2, 0.35, 2600), 0.35)
+t = T(0.55)
+vik = bp(G(len(t)), 300, 2400) * (0.5 + 0.5 * np.sin(2 * np.pi * (9 + 22 * t) * t)) ** 3 * np.sin(np.pi * t / 0.55)
+kaydet("islak", yanki(vik + 0.7 * yerlestir(0.55, [(0.05 + 0.09 * i, np.sin(2 * np.pi * (240 + 500 * T(0.05) * 9) * T(0.05)) * np.exp(-T(0.05) * 70), 0.5) for i in range(5)]), 0.6, 0.2), 0.6)
+t = T(2.6)
+sta = bp(G(len(t)), 500, 9000) * (0.75 + 0.25 * np.sign(np.sin(2 * np.pi * 50 * t)))
+dongu("statik", sta / np.abs(sta).max() * 0.5)
+kaydet("saat", yanki(yerlestir(0.3, [(0, vur(1900, [1, 1.7], 90, 0.5), 1)]), 0.4, 0.2), 0.4)
+kaydet("gong", yanki(vur(196, [1, 2.0, 2.76, 5.4], 1.5, 0.05)[: int(SR * 2.4)] if len(vur(196, [1], 1.5)) > SR * 2.4 else vur(196, [1, 2.0, 2.76, 5.4], 3.0, 0.05), 2.5, 0.5, 2200), 0.6)
+for k in range(3):
+    t = T(0.42)
+    s = bp(G(len(t)), 500 + 120 * k, 4200) * np.minimum(1, t * 60) * np.exp(-t * 11)
+    for _ in range(26):
+        i = int(R.random() * SR * 0.25); tt = T(0.05); fr = 350 + 900 * R.random()
+        s[i:i + len(tt)] += np.sin(2 * np.pi * (fr * tt + fr * 4 * tt ** 2)) * np.exp(-tt * 80) * 0.35 * R.random()
+    kaydet(f"adim_su{k}", yanki(s, 0.9, 0.22, 2600), 0.5)
+# kovalamaca: 132 bpm nabız, alçak vuruş, gerilen yaylılar (4 ölçü = 7.27 sn)
+bpm = 132.0
+vu = 60 / bpm
+n = vu * 16
+t = T(n + 0.25)
+m = np.zeros(len(t))
+tt = T(0.5)
+tom = np.sin(2 * np.pi * (46 * tt + 14 * (1 - np.exp(-tt * 18)))) * np.exp(-tt * 9)
+def koy(z, y, g):
+    i = int(z * SR); q = min(len(y), len(m) - i); m[i:i + q] += y[:q] * g
+for b in range(16):
+    koy(b * vu, tom, 1.0 if b % 4 == 0 else 0.55)
+    if b % 2: koy((b + 0.5) * vu, tom, 0.4)
+    for z in (0, 0.25, 0.5, 0.75): koy((b + z) * vu, bp(G(int(SR * 0.05)), 3000, 9000) * np.exp(-T(0.05) * 90), 0.10 if z else 0.18)
+yay = np.zeros(len(t))
+for f, g in ((110, 1), (116.5, .8), (220, .5), (233.1, .5), (329.6, .25)):
+    yay += g * (2 * ((f * t + 0.003 * np.sin(2 * np.pi * 5.5 * t) * f / 100) % 1) - 1)
+yay = lp(yay, 1100) * (0.35 + 0.65 * (np.maximum(0, 1 - ((t / vu * 2) % 1) * 1.6)))
+m += 0.16 * yay
+dongu("kovalama", np.tanh(m * 0.9) * 0.75)

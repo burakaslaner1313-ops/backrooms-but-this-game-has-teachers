@@ -36,6 +36,7 @@ var _kacis_t := 0.0
 var _kapi: Node3D
 var _fov := 0.0
 var _fov2 := 0.0
+var _iz: Array = []
 
 
 class Kagit extends Control:
@@ -126,6 +127,7 @@ func _kagit_kur(poz: Vector3, donus: float) -> Kagit:
 	add_child(mi)
 	_vp.append(vp)
 	_vp.append(mi)
+	k.set_meta("mi", mi)
 	return k
 
 
@@ -325,15 +327,34 @@ func _sinav(delta: float) -> void:
 	var kendi := false
 	if y.y < -0.05:
 		var v := g + y * ((KY - g.y) / y.y)
-		var u := Vector2((v.x + KW * 0.5) / KW, (v.z - 1.24 + KH * 0.5) / KH)
-		if u.x > 0 and u.x < 1 and u.y > 0 and u.y < 1:
-			_uzeri = _bul(u * Vector2(760, 1050))
-			kendi = true
+		# kağıdın kendi düzleminde kesişim (kağıt kalkıp eğilse de doğru çalışır)
+		var km: Transform3D = (_kagit.get_meta("mi") as Node3D).transform.affine_inverse()
+		var a := km * g
+		var b := km.basis * y
+		if absf(b.z) > 0.001:
+			var q := a - b * (a.z / b.z)
+			var u := Vector2(q.x / KW + 0.5, 0.5 - q.y / KH)
+			if u.x > 0 and u.x < 1 and u.y > 0 and u.y < 1:
+				_uzeri = _bul(u * Vector2(760, 1050))
+			var pay := 0.22 if _fov2 > 0.0 else 0.0
+			kendi = u.x > -pay and u.x < 1.0 + pay and u.y > -pay and u.y < 1.0 + pay
 		if absf(v.x + 1.2) < 0.42 and absf(v.z - 1.24) < 0.44:
 			kopyada = true
 	_kagit.uzeri = _uzeri
-	_tazele(_kagit)
-	_tazele(_ark)
+	var iz := [_uzeri, _kagit.isaret.hash(), _ark.isaret.hash()]
+	if iz != _iz:
+		_iz = iz
+		_tazele(_kagit)
+		_tazele(_ark)
+	# kendi kağıdına bakınca kağıdı eline alırsın: yazılar düz karşına gelir
+	var kal := ease(_fov2, -1.8)
+	var kmi: Node3D = _kagit.get_meta("mi")
+	# bakış doğrultusu üstünde yaklaşır ve göze döner: nişangah kağıttaki yerinden kaymaz
+	var c0 := Vector3(0, KY, 1.24)
+	var c1 := c0.lerp(Vector3(0, g.y, g.z), 0.26 * kal)
+	var bk := Vector3(0, g.y, g.z) - c1
+	kmi.position = c1
+	kmi.rotation.x = lerpf(-PI * 0.5, -atan2(bk.y, bk.z), kal * 0.9)
 	# kopyaya bakınca hafif eğilip yakınlaşır
 	_fov = move_toward(_fov, 1.0 if kopyada else 0.0, delta * 3.5)
 	_fov2 = move_toward(_fov2, 1.0 if kendi else 0.0, delta * 3.0)
@@ -519,7 +540,7 @@ func ust_ciz(c: Control) -> void:
 			alt = ("Şıkka bak ve SEÇ" if main.mobil else "Şıkka bak ve tıkla") + "   ·   Solunda Kerem'in kağıdı var"
 			if _uzeri == 99:
 				alt = "Kağıdı teslim et: " + ("SEÇ" if main.mobil else "tıkla")
-			var k := Vector2(m.x, 74)
+			var k := Vector2(110, 74)        # sol üst köşe: kağıdın üstüne binmesin
 			var goz := Color(1.0, 0.3, 0.2) if _goruyor else Color(0.6, 0.9, 0.6, 0.6)
 			c.draw_circle(k, 30, Color(0, 0, 0, 0.5), true, -1.0, true)
 			Ikon.ciz(c, "goz", k, 17, goz)
@@ -534,4 +555,6 @@ func ust_ciz(c: Control) -> void:
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 260, 5), Color(1, 1, 1, 0.15))
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 2.6 * main.player.stamina, 5), Color(1.0, 0.86, 0.45))
 	if alt != "":
+		var aw := f.get_string_size(Dil.t(alt), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		c.draw_rect(Rect2((sz.x - aw) * 0.5 - 16, sz.y - 86, aw + 32, 36), Color(0, 0, 0, 0.62))
 		c.draw_string(f, Vector2(0, sz.y - 62), Dil.t(alt), HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, krem)

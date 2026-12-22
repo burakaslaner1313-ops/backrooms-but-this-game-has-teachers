@@ -55,7 +55,48 @@ var _breath_player: AudioStreamPlayer
 var _oh_player: AudioStreamPlayer
 
 
+const YANKI := {1: [.35, .7, .10], 2: [.85, .35, .28], 3: [.6, .2, .28], 4: [.35, .8, .09], 5: [.4, .9, .1], 6: [.92, .1, .4], 7: [.95, .4, .32], 8: [.6, .4, .2], 9: [.8, .9, .3], 10: [.7, .6, .24]}
+var _yanki: AudioEffectReverb
+var _bogu: AudioEffectLowPassFilter
+
+
+## Dünya sesleri ayrı kanaldan geçer: her katmanın kendi yankısı, dolabın içinde boğuk ses
+func _kanal_kur() -> void:
+	if AudioServer.get_bus_index("Dunya") < 0:
+		AudioServer.add_bus()
+		var n := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(n, "Dunya")
+		AudioServer.set_bus_send(n, "Master")
+		AudioServer.add_bus_effect(n, AudioEffectReverb.new())
+		AudioServer.add_bus_effect(n, AudioEffectLowPassFilter.new())
+	var i := AudioServer.get_bus_index("Dunya")
+	_yanki = AudioServer.get_bus_effect(i, 0)
+	_bogu = AudioServer.get_bus_effect(i, 1)
+	_bogu.cutoff_hz = 20000.0
+
+
+func mekan(tema: int) -> void:
+	var y: Array = YANKI.get(tema, YANKI[1])
+	_yanki.room_size = y[0]
+	_yanki.damping = y[1]
+	_yanki.wet = y[2]
+	_yanki.dry = 1.0
+	_yanki.hipass = 0.15
+
+
+func bogukluk(on: bool, delta: float) -> void:
+	_bogu.cutoff_hz = move_toward(_bogu.cutoff_hz, 900.0 if on else 20000.0, delta * 60000.0)
+
+
+func dongu_al(ad: String) -> AudioStream:
+	var k := "_d_" + ad
+	if not _ornekler.has(k):
+		_ornekler[k] = _load_pcm("res://sounds/%s.pcm" % ad, true)
+	return _ornekler[k]
+
+
 func _ready() -> void:
+	_kanal_kur()
 	_player = AudioStreamPlayer.new()
 	var gen := AudioStreamGenerator.new()
 	gen.mix_rate = RATE
@@ -266,6 +307,7 @@ func cal(ad: String, db: float = 0.0, perde: float = 1.0) -> void:
 	if _havuz.is_empty():
 		for i in 10:
 			var p := AudioStreamPlayer.new()
+			p.bus = "Dunya"
 			add_child(p)
 			_havuz.append(p)
 	var pl: AudioStreamPlayer = _havuz[_hi % _havuz.size()]
@@ -282,6 +324,7 @@ func cal3d(ad: String, pos: Vector3, ebeveyn: Node, db: float = 0.0, perde: floa
 	if s == null or ebeveyn == null:
 		return
 	var p := AudioStreamPlayer3D.new()
+	p.bus = "Dunya"
 	p.stream = s
 	p.volume_db = db + linear_to_db(maxf(efekt, 0.001))
 	p.pitch_scale = perde * randf_range(0.96, 1.04)
@@ -322,11 +365,13 @@ func sting() -> void:
 
 var _dongu := {}
 var _kalp_t := 0.0
+var kovala := 0.0            # >0: kovalamaca müziği (saniye, sürekli tazelenir)
 
 
 ## Vızıltı, alçak uğultu ve gürleme hazır kayıttan döner; burada yalnızca ses düzeyi yürür
 func _ortam(delta: float) -> void:
-	for d in [["vizilti", hum_vol * 1.6, 0.4], ["ugultu_alcak", drone_vol * 1.2, 0.5], ["gurleme", quake_vol * 0.9, 1.5]]:
+	kovala = maxf(kovala - delta, 0.0)
+	for d in [["vizilti", hum_vol * 1.6, 0.4], ["ugultu_alcak", drone_vol * 1.2, 0.5], ["gurleme", quake_vol * 0.9, 1.5], ["kovalama", 0.55 if kovala > 0.0 else 0.0, 0.9 if kovala > 0.0 else 0.22]]:
 		if not _dongu.has(d[0]):
 			var p := AudioStreamPlayer.new()
 			p.stream = _load_pcm("res://sounds/%s.pcm" % d[0], true)

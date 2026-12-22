@@ -1,4 +1,4 @@
-﻿BACKROOMS - Elif'in Günlüğü  (v6.2)
+﻿BACKROOMS - Elif'in Günlüğü  (v7.0)
 ===========================
 
 WINDOWS   Backrooms.exe'ye çift tıkla. Tek dosya, kurulum yok.
@@ -44,7 +44,7 @@ DİL / LANGUAGE
 ÇOK OYUNCULU
   Yerel ağ: biri "Yerel Ağda Kur", diğerleri listeden katılır (UDP 7777-7778).
   İnternet: "İnternette Kur" der, arkadaşın IP adresinle katılır.
-  Herkes v6.2 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
+  Herkes v7.0 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
 
 KENDİ DOSYALARIN (exe'nin yanındaki klasörler)
   kovalayanlar/  PNG resimler (Ayarlar > Oyun > Öğretmen görünümü: PNG)

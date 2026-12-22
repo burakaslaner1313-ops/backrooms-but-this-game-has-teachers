@@ -301,8 +301,28 @@ func _al(ad: String) -> void:
 
 # ================================================================ kare başına
 
+const ORTAM := {1: ["kapi_kapan", "damla"], 2: ["boru", "damla", "kapi_kapan"], 3: ["boru", "boru", "damla"], 4: ["bip", "kapi_kapan", "kalem"], 5: ["kapi", "kapi_kapan"], 6: ["damla", "damla", "boru"], 7: ["damla", "boru", "kapi_kapan"], 8: ["bip", "bip", "kapi", "boru"], 9: ["islak", "boru"], 10: ["kapi_kapan"]}
+var _ortam_t := 8.0
+
+
+## Uzaktan gelen katmana özgü sesler ve suda yürüme
+func _ortam_sesi(delta: float) -> void:
+	var p = main.player
+	var w = main.world
+	main.audio.bogukluk(dolap != null, delta)
+	main.audio.zemin = "su" if w.su_h > 0.0 and p.global_position.y < 0.6 else str(Katman.bilgi(main.level)["adim"])
+	_ortam_t -= delta
+	if _ortam_t > 0.0:
+		return
+	_ortam_t = randf_range(7.0, 19.0)
+	var l: Array = ORTAM.get(main.level, ORTAM[1])
+	var yer: Vector3 = p.global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf_range(9.0, 18.0) + Vector3(0, 1.5, 0)
+	main.audio.cal3d(l[randi() % l.size()], yer, w, -9.0, randf_range(0.8, 1.1))
+
+
 func tick(delta: float, sag: bool) -> void:
 	var p = main.player
+	_ortam_sesi(delta)
 	_iste_t = maxf(_iste_t - delta, 0.0)
 	_akil_tick(delta, sag)
 	_sise_tick(delta)

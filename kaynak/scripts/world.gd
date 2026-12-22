@@ -95,12 +95,14 @@ const PARCA := 2.0 * CELL        # duvar/zemin parça boyu: her parçaya az lamb
 var kesinti := false             # elektrik kesintisi: bütün lambalar söner
 var _kesinti_t := 50.0
 var _aydin := 0.0
+const Dekor := preload("res://scripts/dekor.gd")
 const GURULTU := preload("res://dokular/gurultu.png")
 var kalite := 2
 var _ortucu: Array = []
 var _komsu := {}             # yol bulma için hazır komşuluk tablosu
 var _hazir := false
 var ek_golge: Array = []
+var su_h := 0.0              # >0: zemin katta su var
 var _don_t := 0.0
 var _golge_t := 0.0
 var _parcalar := {}
@@ -130,10 +132,13 @@ var fuse_box: Node3D
 ## dark_level: 0 (menü) .. 5 (en karanlık katman)
 func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_level: int = 1, mission_count: int = 0, kat_say: int = 1, gorevli: bool = false) -> void:
 	kat = kat_say
+	kalite = quality
 	broken_chance = minf(0.42 + 0.03 * dark_level, 0.74)
 	flicker_chance = 0.24 + 0.02 * dark_level
 	ambient_energy = maxf(0.105 - 0.006 * dark_level, 0.05)
 	theme_id = clampi(dark_level, 1, 10)
+	if theme_id == 9 or theme_id == 5:
+		ambient_energy = 0.1
 	th = _theme(theme_id)
 	theme_name = str(th["name"])
 	wall_h = float(th["wall_h"])
@@ -182,6 +187,8 @@ func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_le
 	if not demo:
 		_build_classroom()
 		_build_garden()
+	if not demo and not corridor:
+		Dekor.yerlestir(self)
 	apply_quality(quality)
 	_cull_small(self)
 	_ortucu_kur()
@@ -808,6 +815,7 @@ func _build_level() -> void:
 					l.light_energy = float(th["light_energy"]) * 1.15
 					l.light_size = 0.25
 					l.light_volumetric_fog_energy = 0.7
+					l.light_specular = 0.3      # ıslak zeminde patlamasın
 					l.omni_range = 7.0
 					l.omni_attenuation = 1.35
 					l.shadow_enabled = false
@@ -2078,7 +2086,7 @@ func _dcyl(parent: Node3D, r: float, h: float, pos: Vector3, mat: Material, rot:
 ## Önceki insanlardan kalan eşyalar: duvar notları, çentikler, kamp yerleri,
 ## çantalar, uyku tulumları, boş şişeler, kağıtlar, devrilmiş sandalyeler, koliler.
 func _place_decor() -> void:
-	var count := maxi(6, grid * genislik() / 7)
+	var count := maxi(6, grid * genislik() / (7 if theme_id == 1 or theme_id == 10 else 14))
 	var exit_cell := world_to_cell(exit_pos)
 	for k in count:
 		var c := random_cell()
@@ -2094,6 +2102,7 @@ func _place_decor() -> void:
 		spot.position = wall_pt + along * rng.randf_range(-1.1, 1.1)
 		spot.rotation.y = atan2(inward.x, inward.z)   # +Z yerel = odaya doğru
 		add_child(spot)
+		dolu[c] = true
 		var kind := rng.randi_range(0, 15)
 		match kind:
 			0, 1:

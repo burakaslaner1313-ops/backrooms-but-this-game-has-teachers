@@ -67,6 +67,7 @@ var cfg := {
 	"ters_y": false,
 	"egil_kalici": false,
 	"titreme": true,
+	"ogrendi": false,
 	"oto_cozunurluk": true,
 	"fps_sinir": 0,
 	"dil": -1,             # -1: sistem diline göre
@@ -543,7 +544,9 @@ func _build_hud() -> void:
 	level_banner.set_anchors_preset(Control.PRESET_FULL_RECT)
 	level_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	level_banner.add_theme_font_size_override("font_size", 56)
+	level_banner.add_theme_font_size_override("font_size", 76)
+	level_banner.add_theme_font_override("font", Yazi.baslik(6))
+	level_banner.add_theme_constant_override("line_spacing", -6)
 	level_banner.add_theme_color_override("font_color", Color(1, 0.93, 0.6))
 	level_banner.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	level_banner.add_theme_constant_override("shadow_offset_x", 3)
@@ -1305,6 +1308,7 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 	mission = int(conf.get("fuses", 0)) > 0
 	_replace_world(seed_value, int(conf["grid"]), false, level, int(conf.get("bottles", 6)), int(conf.get("fuses", 0)), int(conf.get("kat", 1)), bool(conf.get("gorevli", false)))
 	audio.zemin = str(Katman.bilgi(level)["adim"])
+	audio.mekan(level)
 	kabus = int(conf.get("mode", 0)) == 2
 	audio.ugultu(0.5)
 	fuses_total = world.fuses.size()
@@ -1566,6 +1570,8 @@ func _local_tick(delta: float) -> void:
 		audio.sting()
 		_msg("KOŞ.", 2.0)
 	_prev_chasing = chasing_near
+	if me_alive and chasing_near:
+		audio.kovala = 2.5
 	if not me_alive:
 		fear *= 0.3
 
@@ -3031,7 +3037,6 @@ func _restyle_hud() -> void:
 	sc.add_child(story_sub)
 
 	# --- Katman başlığı
-	level_banner.add_theme_font_override("font", hud_font_bold)
 	banner_sub = Label.new()
 	banner_sub.set_anchors_preset(Control.PRESET_FULL_RECT)
 	banner_sub.offset_top = 250

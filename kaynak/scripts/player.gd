@@ -94,6 +94,7 @@ func _ready() -> void:
 
 
 	flash = SpotLight3D.new()
+	flash.light_specular = 0.35
 	flash.position = Vector3(0.18, -0.15, 0.0)
 	flash.light_color = Color(1.0, 0.95, 0.82)
 	flash.light_energy = 7.0
@@ -110,6 +111,7 @@ func _ready() -> void:
 	eller.oyuncu = self
 	cam.add_child(eller)
 	var dolgu := OmniLight3D.new()
+	dolgu.light_specular = 0.0      # ıslak zeminde ayak ucunda leke yapmasın
 	dolgu.light_cull_mask = 2
 	dolgu.light_energy = 0.5
 	dolgu.omni_range = 1.4
