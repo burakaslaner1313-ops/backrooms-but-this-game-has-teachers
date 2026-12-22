@@ -134,7 +134,54 @@ def bekle(t):
 
 a_walk = aksiyon(arm, "walk", 22, yuru)
 a_idle = aksiyon(arm, "idle", 72, bekle)
-nla_hazirla(arm, [a_walk, a_idle])
+
+
+def kos(t):
+    p = yuru(t)
+    for T, faz in (("L", 0.0), ("R", 0.5)):
+        u, sal = s(t + faz), max(0.0, c(t + faz))
+        p[f"thigh.{T}"] = {"rot": ileri(f"thigh.{T}", 0.25 + 0.85 * u)}
+        p[f"shin.{T}"] = {"rot": ileri(f"shin.{T}", -(0.35 + 1.35 * sal))}
+        p[f"upperarm.{T}"] = {"rot": ileri(f"upperarm.{T}", -0.85 * u)}
+        p[f"forearm.{T}"] = {"rot": ileri(f"forearm.{T}", 1.35)}
+    p["hips"] = {"loc": (0, 0.06 * (1 - abs(s(t))) - 0.02, 0), "rot": (0, 0.14 * s(t), 0)}
+    p["spine"] = {"rot": ileri("spine", 0.2)}
+    return p
+
+
+def hareket(ust, alt=None):
+    """Durarak yapılan el hareketi: bekleme pozu üstüne kol açıları."""
+    def f(t):
+        p = bekle(t)
+        for k, v in ust(t).items():
+            p[k] = v
+        return p
+    return f
+
+
+def _kol(T, omuz, dirsek, yana=0.0, el=0.0):
+    x = 1 if T == "L" else -1
+    return {f"upperarm.{T}": {"rot": (sg[f"upperarm.{T}"] * omuz, 0, yana * x)},
+            f"forearm.{T}": {"rot": (sg[f"forearm.{T}"] * dirsek, 0, el * x)}}
+
+
+a_kos = aksiyon(arm, "kos", 16, kos)
+a_salla = aksiyon(arm, "salla", 24, hareket(lambda t: _kol("R", 2.5, 0.5, 0.1, 0.45 * s(2 * t))))
+a_onay = aksiyon(arm, "onay", 24, hareket(lambda t: _kol("R", 1.0, 0.75 + 0.08 * s(2 * t))))
+a_isaret = aksiyon(arm, "isaret", 24, hareket(lambda t: _kol("R", 1.5, 0.05 + 0.04 * s(2 * t))))
+a_alkis = aksiyon(arm, "alkis", 12, hareket(lambda t: {**_kol("L", 0.95, 0.75, 0.0, -0.45 - 0.25 * s(t)), **_kol("R", 0.95, 0.75, 0.0, -0.45 - 0.25 * s(t))}))
+a_sus = aksiyon(arm, "sus", 24, hareket(lambda t: {**_kol("R", 1.15, 1.75, 0.0, -0.5), "head": {"rot": ileri("head", 0.12)}}))
+a_yuz = aksiyon(arm, "yuzkapat", 32, hareket(lambda t: {**_kol("L", 1.3, 1.9, 0.0, -0.3), **_kol("R", 1.3, 1.9, 0.0, -0.3), "head": {"rot": (ileri("head", 0.45)[0], 0.12 * s(2 * t), 0)}}))
+a_dans = aksiyon(arm, "dans", 32, hareket(lambda t: {
+    **_kol("L", 2.2 + 0.5 * s(2 * t), 0.8, 0.3), **_kol("R", 2.2 - 0.5 * s(2 * t), 0.8, 0.3),
+    "hips": {"loc": (0.06 * s(t), -0.03 - 0.03 * c(2 * t), 0), "rot": (0, 0.35 * s(t), 0.14 * s(t))},
+    "chest": {"rot": (0, -0.3 * s(t), 0)}, "thigh.L": {"rot": ileri("thigh.L", 0.2 + 0.12 * s(t))}, "shin.L": {"rot": ileri("shin.L", -0.4 - 0.2 * s(t))},
+    "thigh.R": {"rot": ileri("thigh.R", 0.2 - 0.12 * s(t))}, "shin.R": {"rot": ileri("shin.R", -0.4 + 0.2 * s(t))}}))
+a_otur = aksiyon(arm, "otur", 48, hareket(lambda t: {
+    "hips": {"loc": (0, -0.42, 0)}, **{f"thigh.{T}": {"rot": ileri(f"thigh.{T}", 1.5)} for T in "LR"}, **{f"shin.{T}": {"rot": ileri(f"shin.{T}", -1.5)} for T in "LR"},
+    "chest": {"rot": ileri("chest", 0.28 + 0.02 * s(t))}, "head": {"rot": (ileri("head", 0.3)[0], 0.08 * s(t), 0)},
+    **_kol("R", 0.75, 0.75, 0.0, -0.3 + 0.06 * s(4 * t)), **_kol("L", 0.7, 0.85, 0.0, -0.5)}))
+nla_hazirla(arm, [a_walk, a_idle, a_kos, a_salla, a_onay, a_isaret, a_alkis, a_sus, a_yuz, a_dans, a_otur])
 
 if __name__ == "__main__":
     cikti = sys.argv[1] if len(sys.argv) > 1 else os.path.join(KOK, "oyun", "modeller", "karakter.glb")

@@ -6,6 +6,7 @@ signal farted
 signal noise(radius: float)   # canavarların duyabileceği ses
 
 const FX := preload("res://scripts/fx.gd")
+const EllerScript := preload("res://scripts/eller.gd")
 
 const WALK := 3.4
 const SPRINT := 6.2
@@ -50,9 +51,14 @@ var _stream: CPUParticles3D
 # El feneri (L tuşu)
 var flash: SpotLight3D
 var flash_on := true
+var kilitli := false          # dolapta: yürüyemez ama bakabilir
+var bakis_kapali := false     # hareket çarkı açıkken
+var eller
+var flash_kat := 1.0
+var flash_kis := 1.0         # yüz yakındayken fener kısılır
 var flash_flicker := 0.0   # 0..1, yaratık yakınken titrer
 var flash_shadows := false
-var _flash_base := 3.6
+var _flash_base := 7.0
 var battery := 100.0          # el feneri pili (0..100), yanarken tükenir
 const BATTERY_DRAIN := 0.4    # dolu pil ~4 dakika
 var quake := 0.0              # PTU öğretmeni yaklaşınca yer sarsılır
@@ -74,6 +80,8 @@ func _ready() -> void:
 	_col_shape = cap
 	_col_node = col
 
+	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(50.0)
 	head = Node3D.new()
 	head.position.y = 1.6
 	add_child(head)
@@ -90,12 +98,26 @@ func _ready() -> void:
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.15, 0.0)
 	flash.light_color = Color(1.0, 0.95, 0.82)
-	flash.light_energy = 3.6
-	flash.spot_range = 17.0
-	flash.spot_angle = 25.0
+	flash.light_energy = 7.0
+	flash.spot_range = 22.0
+	flash.spot_angle = 31.0
 	flash.spot_attenuation = 1.2
 	flash.shadow_enabled = flash_shadows
 	cam.add_child(flash)
+	flash.light_cull_mask = 0xFFFFF & ~2      # eller fenerle patlamasın
+	flash.light_volumetric_fog_energy = 0.9
+	flash.spot_angle_attenuation = 0.55
+	flash.light_size = 0.03
+	eller = EllerScript.new()
+	eller.oyuncu = self
+	cam.add_child(eller)
+	var dolgu := OmniLight3D.new()
+	dolgu.light_cull_mask = 2
+	dolgu.light_energy = 0.5
+	dolgu.omni_range = 1.4
+	dolgu.light_color = Color(1.0, 0.92, 0.8)
+	dolgu.position = Vector3(-0.1, 0.35, 0.1)
+	cam.add_child(dolgu)
 
 
 ## Hız çarpanı: işeme barı doldukça yavaşlarsın.
@@ -138,14 +160,14 @@ func _unhandled_input(event) -> void:
 
 ## Bakışı döndür (fare ya da dokunmatik)
 func bak(rel: Vector2, kat: float = 1.0) -> void:
-	if not enabled:
+	if not enabled or bakis_kapali:
 		return
 	rotate_y(-rel.x * SENS * sens_mult * kat)
 	head.rotation.x = clampf(head.rotation.x - rel.y * SENS * sens_mult * kat, -1.4, 1.4)
 
 
 func _physics_process(delta: float) -> void:
-	if frozen:
+	if frozen or kilitli:
 		velocity = Vector3.ZERO
 		_stream.emitting = false
 		peeing = false
@@ -234,7 +256,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if flash != null:
 		if flash_on and not frozen:
-			battery = maxf(battery - BATTERY_DRAIN * delta, 0.0)
+			battery = maxf(battery - BATTERY_DRAIN * flash_kat * delta, 0.0)
 		var on := flash_on and battery > 0.0
 		if on and flash_flicker > 0.05 and randf() < flash_flicker * 0.25:
 			on = false
@@ -244,8 +266,9 @@ func _process(delta: float) -> void:
 			flash.light_energy = lerpf(0.35, 1.0, battery / 30.0) * _flash_base
 		elif on:
 			flash.light_energy = _flash_base
+		flash.light_energy *= flash_kis
 		flash.visible = on and not frozen
-	if frozen:
+	if frozen or kilitli:
 		return
 	var hv := Vector2(velocity.x, velocity.z).length()
 	if hv > 0.3:

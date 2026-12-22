@@ -128,6 +128,14 @@ func _build_default() -> void:
 		_legs.append(hip)
 
 
+var _har := ""
+var _har_t := 0.0
+
+func hareket(ad: String) -> void:
+	_har = ad
+	_har_t = 2.6
+
+
 func _finish_ready() -> void:
 	# fener (başta)
 	_flash = SpotLight3D.new()
@@ -183,6 +191,9 @@ func _process(delta: float) -> void:
 		sy = 0.8 if crouching else 1.0
 	scale.y = lerpf(scale.y, sy, minf(1.0, 10.0 * delta))
 	if _anim != null:
-		var want := _anim_walk if spd > 0.3 else _anim_idle
+		_har_t = maxf(_har_t - delta, 0.0)
+		var want := (("kos" if spd > 4.6 and _anim.has_animation("kos") else _anim_walk) if spd > 0.3 else _anim_idle)
+		if _har_t > 0.0 and spd < 0.5 and _anim.has_animation(_har if _har != "zafer" else "onay"):
+			want = _har if _har != "zafer" else "onay"
 		if want != "" and _anim.current_animation != want:
 			_anim.play(want)

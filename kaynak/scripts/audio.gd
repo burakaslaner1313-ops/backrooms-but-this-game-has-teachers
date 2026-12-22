@@ -7,7 +7,7 @@ const RATE := 22050.0
 
 var drone_vol := 0.0
 var heart_rate := 0.0
-var hum_vol := 0.05
+var hum_vol := 0.022
 
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
@@ -220,10 +220,11 @@ func stop_melody() -> void:
 func reset() -> void:
 	drone_vol = 0.0
 	heart_rate = 0.0
-	hum_vol = 0.05
+	hum_vol = 0.022
 	pee_on = false
 	breath_level = 0.0
 	_wh_t = -1.0
+	radyo(0.0)
 
 
 func fart(gain: float = 0.35) -> void:
@@ -239,6 +240,9 @@ func fart(gain: float = 0.35) -> void:
 
 ## Ayak sesi: alçak "tok" topuk vuruşu + halı/zemin sürtünmesi. Koşarken daha sert.
 func step(power: float = 0.6) -> void:
+	if _ornek("adim_" + zemin + "0") != null:
+		cal("adim_%s%d" % [zemin, randi() % 3], linear_to_db(clampf(power, 0.15, 1.2)) - 5.0, randf_range(0.92, 1.08))
+		return
 	_step_pow = clampf(power, 0.2, 1.2)
 	_step_env = 1.0
 	_scuff_env = 1.0
@@ -249,8 +253,78 @@ func step(power: float = 0.6) -> void:
 
 ## Jumpscare çığlığı
 func scream() -> void:
-	_scr_t = 0.0
-	_scr_ph = 0.0
+	cal("ciglik", 2.0)
+
+
+var zemin := "hali"
+var _ornekler := {}
+var _havuz: Array = []
+var _hi := 0
+var _radyo_p: AudioStreamPlayer
+var _ugultu_p: AudioStreamPlayer
+
+
+func _ornek(ad: String) -> AudioStreamWAV:
+	if not _ornekler.has(ad):
+		_ornekler[ad] = _load_pcm("res://sounds/%s.pcm" % ad, ad in ["radyo", "ugultu"])
+	return _ornekler[ad]
+
+
+## Kayıtlı efekt (konumsuz)
+func cal(ad: String, db: float = 0.0, perde: float = 1.0) -> void:
+	var s := _ornek(ad)
+	if s == null:
+		return
+	if _havuz.is_empty():
+		for i in 10:
+			var p := AudioStreamPlayer.new()
+			add_child(p)
+			_havuz.append(p)
+	var pl: AudioStreamPlayer = _havuz[_hi % _havuz.size()]
+	_hi += 1
+	pl.stream = s
+	pl.volume_db = db
+	pl.pitch_scale = perde
+	pl.play()
+
+
+## Kayıtlı efekt (dünyada bir noktadan)
+func cal3d(ad: String, pos: Vector3, ebeveyn: Node, db: float = 0.0, perde: float = 1.0) -> void:
+	var s := _ornek(ad)
+	if s == null or ebeveyn == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = s
+	p.volume_db = db
+	p.pitch_scale = perde * randf_range(0.96, 1.04)
+	p.unit_size = 5.0
+	p.max_distance = 45.0
+	p.attenuation_filter_cutoff_hz = 7000.0
+	ebeveyn.add_child(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
+func radyo(v: float) -> void:
+	if _radyo_p == null:
+		_radyo_p = AudioStreamPlayer.new()
+		_radyo_p.stream = _ornek("radyo")
+		add_child(_radyo_p)
+	if v > 0.01 and not _radyo_p.playing:
+		_radyo_p.play()
+	elif v <= 0.01 and _radyo_p.playing:
+		_radyo_p.stop()
+	_radyo_p.volume_db = linear_to_db(maxf(v, 0.001)) - 6.0
+
+
+func ugultu(v: float) -> void:
+	if _ugultu_p == null:
+		_ugultu_p = AudioStreamPlayer.new()
+		_ugultu_p.stream = _ornek("ugultu")
+		add_child(_ugultu_p)
+		_ugultu_p.play()
+	_ugultu_p.volume_db = linear_to_db(maxf(v, 0.0001))
 
 
 func sting() -> void:

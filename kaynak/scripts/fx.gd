@@ -33,6 +33,37 @@ static func make_pee_stream() -> CPUParticles3D:
 	return p
 
 
+## Yumuşak kenarlı duman parçası (buhar, gaz bulutu)
+static var _duman_doku: GradientTexture2D
+
+static func duman_mesh(renk: Color) -> QuadMesh:
+	if _duman_doku == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.35, 0.7, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.12), Color(1, 1, 1, 0)])
+		_duman_doku = GradientTexture2D.new()
+		_duman_doku.gradient = g
+		_duman_doku.fill = GradientTexture2D.FILL_RADIAL
+		_duman_doku.fill_from = Vector2(0.5, 0.5)
+		_duman_doku.fill_to = Vector2(0.5, 0.0)
+		_duman_doku.width = 128
+		_duman_doku.height = 128
+	var q := QuadMesh.new()
+	q.size = Vector2(0.7, 0.7)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = renk
+	m.albedo_texture = _duman_doku
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 0.4
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 1.0
+	q.material = m
+	return q
+
+
 static func make_puddle() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()

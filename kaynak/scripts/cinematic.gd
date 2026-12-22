@@ -16,6 +16,8 @@ extends Node
 ##   card       : [başla, bitir, "metin"] ortada büyük yazı (daktilo)
 ##   events     : [[zaman, Callable], ...]
 
+const Yazi := preload("res://scripts/yazi.gd")
+
 signal finished
 
 var playing := false
@@ -39,22 +41,18 @@ var _t := 0.0
 var _fired := {}
 var _on_done: Callable
 var _credits_done: Callable
-var _font_sub: SystemFont
-var _font_card: SystemFont
-var _font_title: SystemFont
+var _font_sub: Font
+var _font_card: Font
+var _font_title: Font
 
 
 var _fade_tw: Tween
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_font_sub = SystemFont.new()
-	_font_sub.font_names = PackedStringArray(["Segoe UI", "Arial", "Sans-Serif"])
-	_font_card = SystemFont.new()
-	_font_card.font_names = PackedStringArray(["Consolas", "Courier New", "Monospace"])
-	_font_title = SystemFont.new()
-	_font_title.font_names = PackedStringArray(["Segoe UI Black", "Arial Black", "Segoe UI", "Sans-Serif"])
-	_font_title.font_weight = 800
+	_font_sub = Yazi.govde(500)
+	_font_card = Yazi.daktilo()
+	_font_title = Yazi.baslik(3)
 
 	_ui = CanvasLayer.new()
 	_ui.layer = 30

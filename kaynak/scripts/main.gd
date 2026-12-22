@@ -16,6 +16,10 @@ const FX := preload("res://scripts/fx.gd")
 const CinematicScript := preload("res://scripts/cinematic.gd")
 const Story := preload("res://scripts/story.gd")
 const Teacher := preload("res://scripts/teacher.gd")
+const SinifScript := preload("res://scripts/sinif.gd")
+const OynanisScript := preload("res://scripts/oynanis.gd")
+const Katman := preload("res://scripts/katman.gd")
+const Yazi := preload("res://scripts/yazi.gd")
 const DokunmatikScript := preload("res://scripts/dokunmatik.gd")
 
 const PORT := 7777
@@ -24,7 +28,7 @@ const DISC_TAG := "BACKROOMS1"
 const MAX_PLAYERS := 8
 const SETTINGS_PATH := "user://ayarlar.cfg"
 const CHASER_FOLDER := "kovalayanlar"
-const GRID_SIZES := [14, 22, 30]
+const GRID_SIZES := [11, 14, 18]
 const SPAWN_TIMES := [40.0, 30.0, 22.0]
 const CHASE_SPEEDS := [3.5, 4.0, 4.6]
 const LOSE_TIMES := [2.5, 3.5, 4.5]
@@ -45,8 +49,15 @@ var cfg := {
 	"lives_mode": 2,
 	"mode": 0,
 	"show_fps": true,
-	"chaser_look": 3,
+	"chaser_look": 0,
 	"bright": 1.0,
+	"belgeler": [],
+	"sonlar": [],
+	"akil": 100.0,
+	"tuslar": {},
+	"altyazi": 1.0,
+	"sarsinti": true,
+	"ses_efekt": 1.0,
 	"cinematics": true,
 	"pages": [],
 	"files": [],
@@ -124,8 +135,8 @@ var _pending_results := ""
 var _msg_total := 3.0
 
 # Yeni arayüz parçaları
-var hud_font: SystemFont
-var hud_font_bold: SystemFont
+var hud_font: Font
+var hud_font_bold: Font
 var card_level: Label
 var card_theme: Label
 var card_pages: Label
@@ -225,7 +236,13 @@ void fragment() {
 ## Telefon/tablet mi? Bilgisayarda denemek için: Backrooms.exe -- --dokunmatik
 var mobil := OS.has_feature("mobile") or "--dokunmatik" in OS.get_cmdline_user_args()
 var dokunmatik
+var oy
+var sinif
+var yenilgi := ""
+var korku := 0.0
+var kabus := false
 var _kesinti_once := false
+var _golge_t := 0.0
 
 
 ## Kullanıcı klasörlerinin (kovalayanlar, modeller, sesler) bulunduğu yer
@@ -269,6 +286,15 @@ func _ready() -> void:
 	add_child(audio)
 	_build_hud()
 	_restyle_hud()
+	oy = OynanisScript.new()
+	oy.name = "Oy"
+	oy.main = self
+	add_child(oy)
+	oy.kur(hud)
+	sinif = SinifScript.new()
+	sinif.main = self
+	add_child(sinif)
+	sinif.kur()
 	cine = CinematicScript.new()
 	add_child(cine)
 	menu = MenuScript.new()
@@ -310,7 +336,17 @@ func _setup_input() -> void:
 	_add_key("move_right", [KEY_D, KEY_RIGHT])
 	_add_key("sprint", [KEY_SHIFT])
 	_add_key("fart", [KEY_F])
-	_add_key("pee", [KEY_E])
+	_add_key("interact", [KEY_E])
+	_add_key("pee", [KEY_G])
+	_add_key("throw", [KEY_Q])
+	_add_key("item1", [KEY_1])
+	_add_key("item2", [KEY_2])
+	_add_key("item3", [KEY_3])
+	_add_key("emote", [KEY_B])
+	InputMap.add_action("sec")
+	var fare := InputEventMouseButton.new()
+	fare.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("sec", fare)
 	_add_key("chat", [KEY_T, KEY_ENTER])
 	_add_key("flashlight", [KEY_L])
 	_add_key("crouch", [KEY_CTRL])
@@ -527,22 +563,32 @@ func _load_settings() -> void:
 				cfg["quality"] = mini(int(cfg["quality"]), 1)
 		if int(cf.get_value("ayarlar", "cfg_ver", 1)) < 4:
 			# yeni yaratık + öğretmenler birlikte
-			cfg["chaser_look"] = 3
-	elif OS.has_feature("mobile"):
-		cfg["quality"] = 0
-	elif RenderingServer.get_video_adapter_name().to_lower().contains("intel"):
-		cfg["quality"] = 1
+			pass
+		if int(cf.get_value("ayarlar", "cfg_ver", 1)) < 5:
+			cfg["chaser_look"] = 0
+			cfg["quality"] = _onerilen_kalite()
+	else:
+		cfg["quality"] = _onerilen_kalite()
 	# Eski sürümlerin otomatik verdiği "OyuncuNN" adları -> ana karakterin adı
 	var nm := str(cfg["name"]).strip_edges()
 	if nm == "" or nm == "Oyuncu" or (nm.begins_with("Oyuncu") and nm.substr(6).is_valid_int()):
 		cfg["name"] = Story.HERO
 
 
+## Harici ekran kartı: Ultra. Dahili: Orta. Telefon: Düşük.
+func _onerilen_kalite() -> int:
+	if OS.has_feature("mobile"):
+		return 0
+	if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
+		return 3
+	return 1
+
+
 func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in cfg.keys():
 		cf.set_value("ayarlar", k, cfg[k])
-	cf.set_value("ayarlar", "cfg_ver", 4)
+	cf.set_value("ayarlar", "cfg_ver", 5)
 	cf.save(SETTINGS_PATH)
 
 
@@ -559,15 +605,14 @@ func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(cfg["volume"]), 0.0001)))
 	var q := int(cfg["quality"])
 	var vp := get_viewport()
-	if q == 0:
-		vp.scaling_3d_scale = 0.6
-	elif q == 1:
-		vp.scaling_3d_scale = 0.8
-	else:
-		vp.scaling_3d_scale = 1.0
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q < 2 and not mobil else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.msaa_3d = Viewport.MSAA_DISABLED
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q >= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	var olc: float = [0.62, 0.8, 1.0, 1.0][clampi(q, 0, 3)]
+	vp.scaling_3d_scale = olc
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if olc < 1.0 and not mobil else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(q, 0, 3)]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 1 or q == 2 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][clampi(q, 0, 3)]
+	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 8192][clampi(q, 0, 3)]
+	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(q, 0, 3)])
 	if world != null:
 		world.apply_quality(q)
 		world.set_parlaklik(float(cfg["bright"]))
@@ -575,7 +620,7 @@ func apply_settings() -> void:
 		player.sens_mult = float(cfg["sens"])
 		player.base_fov = float(cfg["fov"])
 		if player.flash != null:
-			player.flash.shadow_enabled = q >= 2
+			player.flash.shadow_enabled = q >= 1
 
 
 # ================================================================ kovalayan resimleri
@@ -632,7 +677,7 @@ func _update_info() -> void:
 
 # ================================================================ dünya
 
-func _replace_world(seed_value: int, grid_size: int, demo: bool, dark_level: int = 0, bottles: int = 6, mission_count: int = 0) -> void:
+func _replace_world(seed_value: int, grid_size: int, demo: bool, dark_level: int = 0, bottles: int = 6, mission_count: int = 0, kat_say: int = 1, gorevli: bool = false) -> void:
 	if world != null:
 		remove_child(world)
 		world.queue_free()
@@ -643,11 +688,13 @@ func _replace_world(seed_value: int, grid_size: int, demo: bool, dark_level: int
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	world.bottle_count = bottles
 	add_child(world)
-	world.build(seed_value, grid_size, demo, int(cfg["quality"]), dark_level, mission_count)
+	world.build(seed_value, grid_size, demo, int(cfg["quality"]), dark_level, mission_count, kat_say, gorevli)
 	world.set_parlaklik(float(cfg["bright"]))
 
 
 func _reset_class() -> void:
+	if sinif != null:
+		sinif.temizle()
 	_ptu_stop()
 	in_class = false
 	pe_active = false
@@ -674,7 +721,7 @@ func is_host() -> bool:
 
 func chase_speed() -> float:
 	var base: float = CHASE_SPEEDS[int(game_conf.get("difficulty", 1))]
-	var hard := 0.9 if level == HARD_LEVEL else 0.0
+	var hard := (0.6 if level == HARD_LEVEL else 0.0) + (0.4 if kabus else 0.0)
 	return base + (level - 1) * 0.1 + hard + minf(elapsed / 200.0, 1.0) * 0.5
 
 
@@ -704,7 +751,7 @@ func _pname(id: int) -> String:
 
 
 func _hdist(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
+	return Vector2(a.x - b.x, a.z - b.z).length() + (100.0 if absf(a.y - b.y) > 2.0 else 0.0)
 
 
 func _fmt_time(t: float) -> String:
@@ -927,6 +974,18 @@ func _unhandled_input(event) -> void:
 		_open_chat()
 		get_viewport().set_input_as_handled()
 		return
+	if menu.current == "" and player != null and player.enabled and not in_class:
+		if event.is_action_pressed("item1"):
+			oy.esya_kullan("su")
+		elif event.is_action_pressed("item2"):
+			oy.esya_kullan("hap")
+		elif event.is_action_pressed("item3"):
+			oy.esya_kullan("pil")
+		elif event.is_action_pressed("throw"):
+			oy.sise_at()
+		elif event.is_action_pressed("emote") and oy.dolap == null:
+			oy.emote.ac()
+			player.bakis_kapali = true
 	if event.is_action_pressed("ui_cancel"):
 		if menu.current == "":
 			open_pause()
@@ -1115,24 +1174,32 @@ func start_single_at(lv: int) -> void:
 
 
 func _level_conf(lv: int) -> Dictionary:
-	var base_grid: int = GRID_SIZES[clampi(int(cfg["map_size"]), 0, 2)]
-	var g := base_grid - 4 + lv
+	var bilgi := Katman.bilgi(lv)
+	var mod := clampi(int(cfg["mode"]), 0, 2)
+	var g: int = GRID_SIZES[clampi(int(cfg["map_size"]), 0, 2)] - 2 + lv / 3
+	if int(bilgi["kat"]) > 1:
+		g = maxi(int(g * 0.8), 10)
+	var ek := int(cfg["chasers"]) - 1 + (1 if mod == 2 else 0)
+	var adet: int = 0
+	if bilgi["tehdit"] == "canavar":
+		adet = 1 + (lv - 1) / 5 + ek
+	elif bilgi["tehdit"] == "ogretmen":
+		adet = 2 + lv / 6 + ek
 	var conf := {
 		"grid": g,
-		"chasers": clampi(int(cfg["chasers"]) + (lv - 1) / 3, 1, 10),
-		"look": clampi(int(cfg["chaser_look"]), 0, 3),
-		"lives": LIVES_OPTIONS[clampi(int(cfg["lives_mode"]), 0, 3)],
-		"difficulty": clampi(int(cfg["difficulty"]), 0, 2),
+		"kat": int(bilgi["kat"]),
+		"tehdit": str(bilgi["tehdit"]),
+		"chasers": clampi(adet, 0, 8),
+		"look": clampi(int(cfg["chaser_look"]), 0, 1),
+		"lives": 1 if mod == 2 else LIVES_OPTIONS[clampi(int(cfg["lives_mode"]), 0, 3)],
+		"difficulty": 2 if mod == 2 else clampi(int(cfg["difficulty"]), 0, 2),
 		"level": lv,
-		"bottles": maxi(3, 2 + g / 4 - lv / 2),
-		"mode": clampi(int(cfg["mode"]), 0, 1),
-		"fuses": (3 + lv / 3) if int(cfg["mode"]) == 1 else 0,
+		"bottles": maxi(3, g / 3),
+		"mode": mod,
+		"gorevli": mod != 1,
+		"fuses": int(bilgi["n"]) if mod != 1 and bilgi["gorev"] == "sigorta" else 0,
 	}
 	conf["intro"] = lv == 1
-	if lv == HARD_LEVEL:
-		# 235760: çok zor - daha çok, daha hızlı canavar, az badem suyu
-		conf["chasers"] = clampi(int(cfg["chasers"]) + 4, 1, 12)
-		conf["bottles"] = 2
 	if lv == MAX_LEVEL:
 		# son bölüm: dümdüz uzun koridor, canavar yok, görev yok
 		conf["grid"] = 40
@@ -1186,10 +1253,13 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 	level = int(conf.get("level", 1))
 	run_time = float(conf.get("run_time", 0.0))
 	mission = int(conf.get("fuses", 0)) > 0
-	_replace_world(seed_value, int(conf["grid"]), false, level, int(conf.get("bottles", 6)), int(conf.get("fuses", 0)))
+	_replace_world(seed_value, int(conf["grid"]), false, level, int(conf.get("bottles", 6)), int(conf.get("fuses", 0)), int(conf.get("kat", 1)), bool(conf.get("gorevli", false)))
+	audio.zemin = str(Katman.bilgi(level)["adim"])
+	kabus = int(conf.get("mode", 0)) == 2
+	audio.ugultu(0.5)
 	fuses_total = world.fuses.size()
 	fuses_have = 0
-	task_stage = 0 if mission else 2
+	task_stage = 0 if world.gorev != "" else 2
 	_pending_fuses.clear()
 	_power_sent = false
 	_was_peeing = false
@@ -1223,7 +1293,7 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 			player.rotation.y = yaw
 			player.sens_mult = float(cfg["sens"])
 			player.base_fov = float(cfg["fov"])
-			player.flash_shadows = int(cfg["quality"]) >= 2
+			player.flash_shadows = int(cfg["quality"]) >= 1
 			player.connect("stepped", Callable(audio, "step"))
 			player.connect("farted", Callable(self, "_on_fart"))
 			player.connect("noise", Callable(self, "_on_player_noise"))
@@ -1247,12 +1317,12 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 			var im: Image = imgs[i % imgs.size()].duplicate()
 			im.generate_mipmaps()
 			c.tex = ImageTexture.create_from_image(im)
-			c.teacher_kind = i % Teacher.COUNT
-		elif _model_monster != null and (look == 2 or (look == 3 and i % 2 == 0)):
+			c.teacher_kind = i % Teacher.COUNT if str(conf.get("tehdit", "")) == "ogretmen" else -1
+		elif str(conf.get("tehdit", "")) == "canavar":
 			c.custom_model = _model_monster
 			c.teacher_kind = -1
 		else:
-			c.teacher_kind = i % Teacher.COUNT
+			c.teacher_kind = (i + level) % Teacher.COUNT
 		world.add_child(c)
 		chasers.append(c)
 
@@ -1274,6 +1344,8 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 	_bat_warned = 0
 	if player != null:
 		player.battery = 100.0
+		player.flash_kat = 1.5 if kabus else 1.0
+	oy.baslat()
 	_page_taken = false
 	_elif_done = false
 	_caught_level = false
@@ -1336,6 +1408,7 @@ func _process(delta: float) -> void:
 
 
 func _host_tick() -> void:
+	oy.yonet(get_process_delta_time())
 	var base_t: float = maxf(SPAWN_TIMES[int(game_conf["difficulty"])] - (level - 1) * 2.0, 12.0)
 	if level == HARD_LEVEL:
 		base_t = 6.0
@@ -1413,11 +1486,17 @@ func _local_tick(delta: float) -> void:
 		elif not _escape_sent and task_stage < 2 and _hdist(world.exit_pos, player.global_position) < 1.6:
 			if _locked_msg_t <= 0.0:
 				_locked_msg_t = 3.0
-				_msg("Kapı kilitli! Önce görevi bitir.", 2.5)
+				_msg("Kapı kilitli.", 2.0)
+				audio.cal("kapi_kapan", -10.0)
 	_locked_msg_t = maxf(_locked_msg_t - delta, 0.0)
 	_update_task_label()
 	_update_body_sounds(delta)
 	_story_tick(delta)
+	oy.tick(delta, me_alive)
+	_golge_t -= delta
+	if _golge_t <= 0.0:
+		_golge_t = 0.4
+		world.golge_guncelle(player.global_position)
 
 	var fear := 0.0
 	var active_n := 0
@@ -1442,7 +1521,7 @@ func _local_tick(delta: float) -> void:
 	if not me_alive:
 		fear *= 0.3
 
-	overlay_mat.set_shader_parameter("fear", fear)
+	korku = lerpf(korku, fear, 0.08)
 	audio.drone_vol = fear * 0.45
 	audio.heart_rate = 0.0 if fear < 0.15 else 1.0 + fear * 1.6
 	player.shake = fear
@@ -1491,7 +1570,7 @@ func _update_pee(delta: float, me_alive: bool) -> void:
 	pee_label.visible = pee_label.text != ""
 	if player.pee >= 75.0 and not _pee_warned:
 		_pee_warned = true
-		_msg("Çok sıkıştın, yavaşlıyorsun! %s basılı tutup işe." % ("İŞE düğmesine" if mobil else "E'ye"), 4.0)
+		_msg("Çok sıkıştın, yavaşlıyorsun! %s basılı tutup işe." % ("İŞE düğmesine" if mobil else "G'ye"), 4.0)
 	elif player.pee < 50.0:
 		_pee_warned = false
 
@@ -1577,12 +1656,7 @@ func _net_bottle(i: int, id: int) -> void:
 		return
 	world.remove_bottle(i)
 	if id == my_id:
-		if _stat_add("bottles", 1.0) >= 5.0:
-			_ach("badem5")
-		player.stamina = 100.0
-		player.exhausted = false
-		player.pee = minf(player.pee + 15.0, 100.0)
-		_msg("Badem suyu içtin. Nefesin yerine geldi... ama çişin geldi.")
+		oy._al("su")
 	else:
 		_msg("%s badem suyu buldu." % _pname(id))
 
@@ -1629,24 +1703,31 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 	lives[id] = left
 	status[id] = "class" if left > 0 else "out"
 	if id == my_id:
+		if oy.dolap != null:
+			oy.dolaptan_cik(true)
+		_caught_level = true
 		audio.sting()
 		audio.pee_on = false
 		var c = chasers[ci] if ci >= 0 and ci < chasers.size() else null
-		_jumpscare(c)
+		if c != null:
+			_jumpscare(c)
 		player.enabled = false
 		var tok := _exam_token
 		if left > 0:
 			if max_lives > 0:
-				_msg("YANDIN! Kalan can: %d / %d" % [left, max_lives], 3.0)
+				_msg("Yakalandın.  Kalan can: %d / %d" % [left, max_lives], 3.0)
 			else:
-				_msg("YAKALANDIN!", 3.0)
+				_msg("Yakalandın.", 3.0)
 			get_tree().create_timer(1.3).timeout.connect(func() -> void:
 				if state == "play" and tok == _exam_token and status.get(my_id, "") == "class":
-					_enter_class(c)
+					if c != null and int(c.teacher_kind) >= 0:
+						_enter_class(c)
+					else:
+						_yeniden_uyan()
 			)
 		else:
 			player.ghost = true
-			_msg("Bu katmandaki bütün canların bitti!", 4.0)
+			_msg(yenilgi if yenilgi != "" else "Bütün canların bitti.", 4.0)
 			get_tree().create_timer(1.5).timeout.connect(func() -> void:
 				if state == "play" and tok == _exam_token and menu.current == "":
 					player.enabled = true
@@ -1658,9 +1739,9 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 			puppets[id].visible = false
 		if left > 0:
 			if max_lives > 0:
-				_msg("%s yandı! (kalan can: %d) Sınıfa götürüldü." % [_pname(id), left], 4.0)
+				_msg("%s yakalandı.  Kalan can: %d" % [_pname(id), left], 4.0)
 			else:
-				_msg("%s yakalandı ve sınıfa götürüldü!" % _pname(id), 4.0)
+				_msg("%s yakalandı." % _pname(id), 4.0)
 		else:
 			_msg("%s bu katmanda elendi!" % _pname(id), 4.0)
 
@@ -1733,7 +1814,8 @@ func _net_game_over(results: Dictionary, total: float, won: bool, lv: int) -> vo
 	elif online:
 		head = "OYUN BİTTİ\n\nKatman %s'te herkes elendi." % level_name(lv)
 	else:
-		head = "YANDIN\n\nKatman %s'te bütün canların bitti.\nTahir de duvarlara kazınan isimlerden biri oldu." % level_name(lv)
+		head = "YENİLDİN\n\n%s\nTahir de duvarlara kazınan isimlerden biri oldu." % (yenilgi if yenilgi != "" else "Katman %s'te bütün canların bitti." % level_name(lv))
+	yenilgi = ""
 	var lines := PackedStringArray()
 	if online:
 		var ids := results.keys()
@@ -1991,8 +2073,6 @@ func _build_exam_ui() -> void:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(374, 52)
 		b.add_theme_font_size_override("font_size", 22)
-		var idx := i
-		b.pressed.connect(func() -> void: _answer(idx))
 		g.add_child(b)
 		exam_btns.append(b)
 
@@ -2047,131 +2127,72 @@ func _enter_class(c) -> void:
 	world.add_child(t)
 	t.global_position = world.garden_coach_pos if outdoor else world.class_teacher_pos
 	t.rotation.y = PI
-	_teacher_enter_t = 0.0 if outdoor else 3.0
 	t.visible = true
-	var tag := Label3D.new()
-	tag.text = TEACHER_NAMES[lesson]
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.font_size = 48
-	tag.pixel_size = 0.005
-	tag.outline_size = 8
-	tag.position.y = 2.95
-	t.add_child(tag)
 	teacher = t
 	hud_game.visible = false
-	exam_panel.visible = true
+	exam_panel.visible = outdoor
 	if not outdoor and not _class_seen:
 		_class_seen = true
-		_story_line("Tahir: Bu sınıf... bizim okuldaki sınıfın aynısı. Duvarda bir KAYIP afişi var: Elif Y.", 7.0)
-	if menu.current == "":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_story_line("Tahir: Bu sınıf... bizim okulun aynısı. Duvarda bir KAYIP afişi var: Elif Y.", 7.0)
 	_set_buttons_visible(false)
-	match lesson:
-		"ptu":
-			exam_head.text = "PTU DERSİ"
-			exam_q.text = "Bu derste bir şey yapılmayacak. Sıranın altında telefonla oyna."
-			exam_fb.text = "A / D: kaç.  Öğretmen dönünce tuşlara BASMA!"
-			if world.board_label != null:
-				world.board_label.text = "PTU\n\nBu derste bir şey yapılmayacak.\nSessizce bekle."
-			_ptu_start()
-		"beden":
-			_start_pe()
-		_:
-			_start_exam()
+	if outdoor:
+		if menu.current == "":
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_start_pe()
+	else:
+		sinif.basla(lesson, t)
+
+
+## Öğretmen modelinin yürüme / bekleme hareketi
+func hoca_anim(t: Node3D, hiz: float) -> void:
+	if t.has_method("elle_anim"):
+		t.elle_anim(hiz)
+
+
+## Kopyada ya da kaçarken yakalanmak: can sayılmaz, oyun biter
+func direkt_yenil(sebep: String) -> void:
+	yenilgi = sebep
+	_exam_token += 1
+	player.enabled = false
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		if state != "play":
+			return
+		in_class = false
+		sinif.temizle()
+		_ptu_stop()
+		_to_host("_req_yenil")
+	)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _req_yenil() -> void:
+	if not is_host() or state != "play":
+		return
+	var id := _sender()
+	lives[id] = 0
+	status[id] = "out"
+	_send("_net_caught", [id, -1, 0])
 
 
 func _class_tick(delta: float) -> void:
+	if lesson != "beden":
+		sinif.tick(delta)
+		return
 	class_time -= delta
 	var t := maxi(int(ceil(class_time)), 0)
-	var txt := "%02d:%02d" % [t / 60, t % 60]
-	if world.clock_label != null:
-		world.clock_label.text = txt
-	exam_timer.text = ("Kalan süre: " if lesson == "ptu" else "Ceza süresi: ") + txt
+	exam_timer.text = "%02d:%02d" % [t / 60, t % 60]
 	if teacher != null and is_instance_valid(teacher):
-		var tp: Vector3 = world.garden_coach_pos if lesson == "beden" else world.class_teacher_pos
-		if _teacher_enter_t > 0.0:
-			# öğretmen kapıdan içeri yürüyor
-			_teacher_enter_t = maxf(_teacher_enter_t - delta, 0.0)
-			var door: Vector3 = world.class_origin + Vector3(4.3, 0, -4.6)
-			var k := 1.0 - _teacher_enter_t / 3.0
-			teacher.global_position = door.lerp(tp, k)
-			teacher.rotation.y = atan2(door.x - tp.x, door.z - tp.z) if k < 0.95 else PI
-			teacher.position.y = tp.y + absf(sin(k * 18.0)) * 0.05
-			if lesson == "ptu":
-				var amp := 0.09 * (1.0 - k * 0.6)
-				player.cam.h_offset = (randf() - 0.5) * amp
-				player.cam.v_offset = (randf() - 0.5) * amp
-				player.head.rotation.z = (randf() - 0.5) * amp
-				audio.quake_vol = 0.6 * (1.0 - k)
-				if randf() < 0.05:
-					world.flicker_class()
-			if _teacher_enter_t <= 0.0:
-				player.head.rotation.z = 0.0
-				player.cam.h_offset = 0.0
-				player.cam.v_offset = 0.0
-				audio.quake_vol = 0.0
-		elif lesson == "ptu":
-			teacher.global_position = tp
-			if _ptu_look > 0.0:
-				teacher.rotation.y = PI
-			elif _ptu_warn > 0.0:
-				teacher.rotation.y = PI * 0.5
-			else:
-				teacher.rotation.y = 0.0
-		else:
-			teacher.global_position = Vector3(tp.x + sin(elapsed * 0.6) * 0.9, tp.y, tp.z)
-			teacher.rotation.y = PI
-	if lesson == "ptu" and ptu_phone != null:
-		_ptu_tick(delta)
+		var tp: Vector3 = world.garden_coach_pos
+		teacher.global_position = Vector3(tp.x + sin(elapsed * 0.6) * 0.9, tp.y, tp.z)
+		teacher.rotation.y = PI
+		hoca_anim(teacher, 0.0)
 	if pe_active and pe_waiting:
 		pe_time -= delta
-		exam_fb.text = "Süre: %.1f sn" % maxf(pe_time, 0.0)
+		exam_fb.text = "%.1f sn" % maxf(pe_time, 0.0)
 		if pe_time <= 0.0:
 			_pe_result(false)
 	if class_time <= 0.0:
-		if lesson == "ptu":
-			_leave_class("PTU dersi bitti. Backrooms'a geri döndün.")
-		else:
-			_leave_class("Ceza süren bitti. Backrooms'a geri döndün.")
-
-
-func _math_q() -> Dictionary:
-	var kind := randi() % 3
-	var a := 0
-	var b := 0
-	var ans := 0
-	var q := ""
-	if kind == 0:
-		a = randi_range(5, 50)
-		b = randi_range(5, 50)
-		ans = a + b
-		q = "%d + %d = ?" % [a, b]
-	elif kind == 1:
-		a = randi_range(20, 60)
-		b = randi_range(3, a - 1)
-		ans = a - b
-		q = "%d - %d = ?" % [a, b]
-	else:
-		a = randi_range(2, 12)
-		b = randi_range(2, 10)
-		ans = a * b
-		q = "%d x %d = ?" % [a, b]
-	var opts: Array = [str(ans)]
-	var guard := 0
-	while opts.size() < 4 and guard < 100:
-		guard += 1
-		var o := ans + randi_range(-10, 10)
-		if o >= 0 and not opts.has(str(o)):
-			opts.append(str(o))
-	opts.shuffle()
-	return {"subject": "Matematik", "q": q, "options": opts, "answer": str(ans)}
-
-
-func _bank_q(bank: Array, subject: String) -> Dictionary:
-	var item: Array = bank[randi() % bank.size()]
-	var opts: Array = item.slice(1)
-	opts.shuffle()
-	return {"subject": subject, "q": str(item[0]), "options": opts, "answer": str(item[1])}
+		_leave_class("Ders bitti.")
 
 
 func _set_buttons_visible(on: bool) -> void:
@@ -2191,96 +2212,27 @@ func _bank_qs(bank: Array, subject: String, n: int) -> Array:
 	return out
 
 
-## Sadece bir sınav: geçersen dönersin, kalırsan ceza süresi kadar beklersin.
-func _start_exam() -> void:
-	match lesson:
-		"kimya":
-			exam = _bank_qs(CHEM, "Kimya", 4)
-		"biyoloji":
-			exam = _bank_qs(BIO, "Biyoloji", 4)
-		_:
-			exam = _bank_qs(ENG, "İngilizce", 4)
-	exam_idx = 0
-	exam_correct = 0
-	_set_buttons_visible(true)
-	_show_question()
-
-
-func _show_question() -> void:
-	var q: Dictionary = exam[exam_idx]
-	exam_head.text = "%s SINAVI  -  Soru %d / %d" % [LESSON_NAMES.get(lesson, ""), exam_idx + 1, exam.size()]
-	exam_q.text = str(q["q"])
-	if world.board_label != null:
-		world.board_label.text = "%s SINAVI\n\n%s" % [LESSON_NAMES.get(lesson, "SINAV"), q["q"]]
-	var opts: Array = q["options"]
-	for i in exam_btns.size():
-		var b: Button = exam_btns[i]
-		b.text = str(opts[i]) if i < opts.size() else ""
-		b.disabled = i >= opts.size()
-		b.modulate = Color.WHITE
-	exam_fb.text = "Öğretmen seni izliyor... Geçmek için en az %%%d gerekli." % PASS_PCT
-
-
-func _answer(i: int) -> void:
-	if not in_class or exam_idx >= exam.size():
-		return
-	var q: Dictionary = exam[exam_idx]
-	var opts: Array = q["options"]
-	if i >= opts.size():
-		return
-	for b in exam_btns:
-		b.disabled = true
-	if str(opts[i]) == str(q["answer"]):
-		exam_correct += 1
-		exam_fb.text = "Doğru!"
-		exam_btns[i].modulate = Color(0.5, 1.0, 0.5)
-	else:
-		exam_fb.text = "Yanlış! Doğru cevap: %s" % q["answer"]
-		exam_btns[i].modulate = Color(1.0, 0.45, 0.45)
-		for j in opts.size():
-			if str(opts[j]) == str(q["answer"]):
-				exam_btns[j].modulate = Color(0.5, 1.0, 0.5)
-	exam_idx += 1
-	var tok := _exam_token
-	get_tree().create_timer(1.4).timeout.connect(func() -> void:
-		if tok != _exam_token or not in_class:
-			return
-		if exam_idx < exam.size():
-			_show_question()
-		else:
-			_finish_exam()
-	)
-
-
-func _finish_exam() -> void:
-	exam_done = true
-	var pct := exam_correct * 100 / maxi(exam.size(), 1)
-	_set_buttons_visible(false)
-	exam_head.text = "SINAV SONUCU"
-	exam_q.text = "%d / %d doğru  (%%%d)" % [exam_correct, exam.size(), pct]
-	_exam_outcome(pct)
-
-
 func _exam_outcome(pct: int) -> void:
 	var tok := _exam_token
 	if pct >= PASS_PCT:
 		_ach("gecer")
 		if pct >= 100:
 			_ach("tam")
-		exam_fb.text = "GEÇTİN! Öğretmen seni Backrooms'a geri gönderiyor..."
+		exam_fb.text = "Geçtin."
 		if world.board_label != null:
 			world.board_label.text = "AFERİN\n%%%d" % pct
 		get_tree().create_timer(2.5).timeout.connect(func() -> void:
 			if tok == _exam_token and in_class:
-				_leave_class("Geçtin! Backrooms'a geri döndün.")
+				_leave_class("Geçtin.")
 		)
 	else:
-		exam_fb.text = "KALDIN (geçmek için %%%d lazım). Ceza süren bitene kadar bekle." % PASS_PCT
-		if world.board_label != null and lesson != "beden":
-			world.board_label.text = "KALDIN\n%%%d\n\nCeza süresi bitene kadar bekle." % pct
+		exam_fb.text = "Olmadı. Hoca başını salladı."
+		get_tree().create_timer(2.5).timeout.connect(func() -> void:
+			if tok == _exam_token and in_class:
+				oy.akil = maxf(oy.akil - 25.0, 6.0)
+				_leave_class("Dersten kaldın.")
+		)
 
-
-# ---------------------------------------------------------------- beden eğitimi
 
 func _start_pe() -> void:
 	pe_active = true
@@ -2367,6 +2319,20 @@ func _pe_finish() -> void:
 	_exam_outcome(pct)
 
 
+## Yaratığa yakalandın: gözünü haritanın uzak bir köşesinde açarsın
+func _yeniden_uyan() -> void:
+	flash.color = Color(0, 0, 0, 1)
+	_uzaga_isinla()
+	player.enabled = true
+	oy.akil = maxf(oy.akil - 18.0, 8.0)
+	var tw := create_tween()
+	tw.tween_interval(0.8)
+	tw.tween_property(flash, "color", Color(0, 0, 0, 0), 2.2)
+	_story_line(["Tahir: Neredeyim... Kolumda çizikler var.", "Tahir: Beni bıraktı. Neden bıraktı?", "Tahir: Bir an... adımı söyledi sandım."][randi() % 3], 4.5)
+	_prev_chasing = false
+	_to_host("_req_return")
+
+
 func _leave_class(text: String) -> void:
 	in_class = false
 	pe_active = false
@@ -2376,12 +2342,28 @@ func _leave_class(text: String) -> void:
 	player.rotation.y = 0.0
 	_exam_token += 1
 	exam_panel.visible = false
+	sinif.temizle()
+	player.cam.fov = player.base_fov
+	player.cam.position.x = 0.0
+	audio.heart_rate = 0.0
 	_ptu_stop()
 	var left_kind := Teacher.kind_of_lesson(lesson)
 	if teacher != null and is_instance_valid(teacher):
 		teacher.queue_free()
 	teacher = null
 	_unlock_teacher_file(left_kind)
+	_uzaga_isinla()
+	player.head.rotation.x = 0.0
+	hud_game.visible = true
+	if menu.current == "":
+		player.enabled = true
+		_fare_yakala()
+	_prev_chasing = false
+	_msg(text, 4.0)
+	_to_host("_req_return")
+
+
+func _uzaga_isinla() -> void:
 	# Çıkıştan uzak ve kovalayanlardan uzak bir hücre seç
 	var best_cell: Vector2i = world.start_cell
 	var dist: Dictionary = world.bfs_dist(world.world_to_cell(world.exit_pos))
@@ -2391,6 +2373,8 @@ func _leave_class(text: String) -> void:
 	var best_score := -INF
 	for k in dist:
 		if int(dist[k]) < int(maxd * 0.6):
+			continue
+		if k == world.guvenli or world.gecersiz.has(k):
 			continue
 		var cp: Vector3 = world.cell_center(k)
 		var md := 1000.0
@@ -2403,14 +2387,6 @@ func _leave_class(text: String) -> void:
 			best_cell = k
 	player.global_position = world.cell_center(best_cell) + Vector3(0, 0.1, 0)
 	player.velocity = Vector3.ZERO
-	player.head.rotation.x = 0.0
-	hud_game.visible = true
-	if menu.current == "":
-		player.enabled = true
-		_fare_yakala()
-	_prev_chasing = false
-	_msg(text, 4.0)
-	_to_host("_req_return")
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2608,6 +2584,17 @@ func _close_chat() -> void:
 
 
 func _input(event) -> void:
+	if oy.tus_acik():
+		if event is InputEventKey and event.pressed and not event.echo:
+			oy.tus_klavye(event)
+			get_viewport().set_input_as_handled()
+		return
+	if oy.emote.acik:
+		if event is InputEventMouseMotion:
+			oy.emote.oynat(event.relative)
+		if event.is_action_released("emote"):
+			_emote_bitir()
+		return
 	# Sinematik: atla
 	if cine != null and (cine.playing or cine.credits_playing):
 		if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("jump") or (mobil and event is InputEventScreenTouch and event.pressed):
@@ -2616,7 +2603,7 @@ func _input(event) -> void:
 		return
 	# Günlük sayfası okunurken: kapat
 	if diary_open:
-		var close: bool = event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pee")
+		var close: bool = event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("interact")
 		if event is InputEventMouseButton and event.pressed:
 			close = true
 		if close:
@@ -2635,6 +2622,11 @@ func _input(event) -> void:
 				return
 			_pe_result(event.physical_keycode == int(m["key"]))
 			get_viewport().set_input_as_handled()
+
+
+func _emote_bitir() -> void:
+	player.bakis_kapali = false
+	oy.hareket_yap(oy.emote.kapat())
 
 
 func _tick_chat(delta: float) -> void:
@@ -2740,34 +2732,10 @@ func _mission_tick(_delta: float) -> void:
 			if f != null and not _pending_fuses.has(i) and _hdist(f.global_position, player.global_position) < 1.0:
 				_pending_fuses[i] = true
 				_to_host("_req_fuse", [i])
-	elif task_stage == 1 and not _power_sent:
-		if _hdist(world.fuse_box_pos, player.global_position) < 2.2:
-			_power_sent = true
-			_to_host("_req_power")
 
 
 func _update_task_label() -> void:
-	if not mission:
-		task_label.text = ""
-		return
-	match task_stage:
-		0:
-			var near_f = null
-			var nd := INF
-			for f in world.fuses:
-				if f != null:
-					var d := _hdist(f.global_position, player.global_position)
-					if d < nd:
-						nd = d
-						near_f = f
-			var hint := ""
-			if near_f != null:
-				hint = "   (en yakın sigorta: %s)" % _dir_text(near_f.global_position)
-			task_label.text = "GÖREV: Sigortaları topla (%d / %d)%s" % [fuses_have, fuses_total, hint]
-		1:
-			task_label.text = "GÖREV: Sigorta kutusuna git  (%s)" % _dir_text(world.fuse_box_pos)
-		_:
-			task_label.text = "GÖREV: Elektrik geldi! Çıkış kapısına gir  (%s)" % _dir_text(world.exit_pos)
+	pass   # görev metnini artık gosterge.gd çiziyor
 
 
 ## Hedefin yönü ve uzaklığı (oyuncunun baktığı yöne göre).
@@ -2837,15 +2805,15 @@ func _net_power(id: int) -> void:
 # ================================================================ beden sesleri ve fener
 
 func _update_body_sounds(_delta: float) -> void:
-	player.hidden = world.in_hide(player.global_position)
+	player.hidden = oy.dolap != null or world.in_hide(player.global_position)
 	if player.hidden and not _ach_has("sakla"):
 		_hide_acc += get_process_delta_time()
 		if _hide_acc >= 60.0:
 			_ach("sakla")
 	if player.hidden:
-		hide_label.text = "SAKLANIYORSUN"
+		hide_label.text = "" if oy.dolap != null else ("Güvendesin" if oy.guvenli_mi() else "Saklanıyorsun")
 	elif player.crouching:
-		hide_label.text = "eğiliyorsun (sessiz)"
+		hide_label.text = "Sessiz yürüyorsun"
 	else:
 		hide_label.text = ""
 	hide_label.visible = hide_label.text != ""
@@ -3000,19 +2968,15 @@ func _centered(parent: Node, preset: int, top: float, bottom: float) -> CenterCo
 
 ## Eski HUD öğelerini düzenli kartlara taşır ve yenilerini ekler.
 func _restyle_hud() -> void:
-	hud_font = SystemFont.new()
-	hud_font.font_names = PackedStringArray(["Segoe UI", "Arial", "Sans-Serif"])
-	hud_font_bold = SystemFont.new()
-	hud_font_bold.font_names = PackedStringArray(["Segoe UI Black", "Segoe UI", "Arial", "Sans-Serif"])
-	hud_font_bold.font_weight = 800
-	var italic := SystemFont.new()
-	italic.font_names = PackedStringArray(["Segoe UI", "Arial", "Sans-Serif"])
-	italic.font_italic = true
+	hud_font = Yazi.govde(500)
+	hud_font_bold = Yazi.govde(800)
+	var italic := Yazi.govde(450)
 
 	# --- Sol üst: katman kartı
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _hud_panel_style())
 	card.position = Vector2(20, 16)
+	card.visible = false          # yerini gosterge.gd aldı
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_game.add_child(card)
 	var cv := VBoxContainer.new()
@@ -3051,6 +3015,7 @@ func _restyle_hud() -> void:
 	var stats := PanelContainer.new()
 	stats.add_theme_stylebox_override("panel", _hud_panel_style())
 	stats.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stats.visible = false
 	stats.offset_left = 20
 	stats.offset_right = 20
 	stats.offset_top = -20
@@ -3164,9 +3129,9 @@ func _level_intro_ui() -> void:
 	if level == MAX_LEVEL:
 		_msg("Koridor boyunca yürü.", 5.0)
 	elif max_lives > 0:
-		_msg("Yeşil EXIT kapısını bul. Bu katmanda %d canın var." % max_lives, 5.0)
+		_msg("Çıkışı bul.  %d canın var." % max_lives, 5.0)
 	else:
-		_msg("Yeşil EXIT kapısını bul.", 5.0)
+		_msg("Çıkışı bul.", 5.0)
 	var teaser := str(Story.LEVEL_TEASERS[clampi(level - 1, 0, Story.LEVEL_TEASERS.size() - 1)])
 	if level == HARD_LEVEL:
 		teaser = "Burası çok tehlikeli. " + teaser
@@ -3196,7 +3161,7 @@ func _story_tick(delta: float) -> void:
 		var dx := _hdist(world.exit_pos, player.global_position)
 		if dx < 4.0:
 			if task_stage < 2 or not world.exit_unlocked:
-				prompt_label.text = "KAPI KİLİTLİ  ·  önce sigortaları topla ve sigorta kutusunu çalıştır"
+				prompt_label.text = "Kapı kilitli  ·  önce görevi tamamla"
 			else:
 				prompt_label.text = "Kapı açık  ·  ışığa doğru yürü"
 			prompt_label.visible = true
@@ -3261,8 +3226,7 @@ func _build_diary_ui() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	diary_panel.add_child(vb)
-	var hand := SystemFont.new()
-	hand.font_names = PackedStringArray(["Segoe Print", "Ink Free", "Comic Sans MS", "Segoe UI"])
+	var hand := Yazi.el()
 	diary_title = Label.new()
 	diary_title.add_theme_font_override("font", hand)
 	diary_title.add_theme_font_size_override("font_size", 26)
@@ -3609,34 +3573,19 @@ func _end_credits() -> void:
 
 ## Yakalanınca: öğretmenin yüzü kameraya fırlar
 func _face_scare(kind: int, dur: float) -> void:
-	if player == null:
-		return
-	var h := Teacher.build_head(kind)
-	player.cam.add_child(h)
-	h.rotation.y = PI
-	h.scale = Vector3.ONE * 1.5
-	h.position = Vector3(0, -0.32, -1.1)
-	var lt := OmniLight3D.new()
-	lt.light_color = Color(1.0, 0.85, 0.8)
-	lt.light_energy = 2.5
-	lt.omni_range = 2.0
-	lt.position = Vector3(0, 0.3, 0.6)
-	h.add_child(lt)
-	audio.scream()
-	var tw := create_tween()
-	tw.tween_property(h, "position", Vector3(0, -0.3, -0.42), 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(h, "rotation:z", 0.25, 0.08)
-	tw.tween_property(h, "rotation:z", -0.25, 0.08)
-	tw.tween_property(h, "rotation:z", 0.0, 0.08)
-	tw.tween_interval(maxf(dur - 0.42, 0.1))
-	tw.tween_callback(h.queue_free)
+	_yuze_atil(Teacher.model(kind), dur, "kos")
 
 
 ## Yaratık yakalayınca: çığlık atarak kameranın dibine atılır
 func _monster_scare(dur: float) -> void:
+	_yuze_atil(_model_monster.duplicate() as Node3D, dur, "walk")
+
+
+## Model çığlık atarak kameranın dibine atılır
+func _yuze_atil(m: Node3D, dur: float, hareket: String) -> void:
 	if player == null:
+		m.free()
 		return
-	var m := _model_monster.duplicate() as Node3D
 	m.visible = true
 	player.cam.add_child(m)
 	m.rotation.y = PI
@@ -3644,15 +3593,20 @@ func _monster_scare(dur: float) -> void:
 	var sk: Skeleton3D = FX.find_skeleton(m)
 	if sk != null and sk.find_bone("head") >= 0:
 		bas = player.cam.to_local(sk.global_transform * sk.get_bone_global_rest(sk.find_bone("head")).origin)
-	var hedef := Vector3(0.0, 0.1, -0.68) - bas
+	var hedef := (Vector3(0.0, 0.1, -0.68) if hareket == "walk" else Vector3(0.0, -0.1, -0.42)) - bas
 	m.position = hedef + Vector3(0, -0.25, -1.3)
 	var ap: AnimationPlayer = FX.find_anim_player(m)
 	if ap != null:
-		ap.play(FX.pick_anim(ap, ["walk"]), -1, 3.0)
+		ap.play(FX.pick_anim(ap, [hareket, "walk"]), -1, 3.0)
 	var lt := OmniLight3D.new()
 	lt.light_color = Color(1.0, 0.8, 0.72)
-	lt.light_energy = 1.6
+	lt.light_energy = 0.55
 	lt.omni_range = 2.2
+	player.flash_kis = 0.04
+	get_tree().create_timer(dur + 0.3).timeout.connect(func() -> void:
+		if player != null:
+			player.flash_kis = 1.0
+	)
 	lt.position = Vector3(0.15, -0.25, 0.05)
 	player.cam.add_child(lt)
 	audio.scream()
@@ -3715,22 +3669,22 @@ func _battery_tick(me_alive: bool) -> void:
 	battery_bar.modulate = Color(1, 0.4, 0.3) if player.battery < 15.0 else Color.WHITE
 	if player.battery <= 0.0 and _bat_warned < 2:
 		_bat_warned = 2
-		_msg("El fenerinin pili bitti! Yerde pil ara.", 4.0)
+		_msg("Pil bitti." + ("  Yeni pil: 3" if int(oy.canta["pil"]) > 0 else ""), 4.0)
 	elif player.battery < 20.0 and _bat_warned < 1:
 		_bat_warned = 1
-		_msg("Fenerin pili azalıyor...", 3.0)
+		_msg("Pil azalıyor." + ("  Değiştir: 3" if int(oy.canta["pil"]) > 0 else ""), 3.0)
 	if not me_alive:
 		return
 	var bats: Array = world.batteries
 	for i in bats.size():
 		var b = bats[i]
 		if b != null and _hdist(b.global_position, player.global_position) < 0.9:
+			if int(oy.canta["pil"]) >= oy.CANTA_MAX:
+				continue
 			world.take_battery(i)
-			player.battery = minf(player.battery + 60.0, 100.0)
-			_ach("pil")
+			oy._al("pil")
 			_bat_warned = 0
-			audio.paper()
-			_msg("Pil buldun! Fener doldu.", 2.5)
+			_ach("pil")
 
 
 # ================================================================ PTU: sıranın altında telefon oyunu
@@ -3746,8 +3700,6 @@ func _ptu_start() -> void:
 	ptu_phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ptu_phone.draw.connect(_ptu_draw)
 	hud.add_child(ptu_phone)
-	exam_panel.offset_left = -620
-	exam_panel.offset_right = 160
 	_ptu_x = 0.5
 	_ptu_blocks.clear()
 	_ptu_spawn = 0.8

@@ -88,19 +88,42 @@ var extra_open := 0.38
 var pillars := false
 var th: Dictionary = {}
 
-const PANEL_GUC := 1.7
+const PANEL_GUC := 3.4
 const PARCA := 2.0 * CELL        # duvar/zemin parça boyu: her parçaya az lamba düşer (mobil sınırı 8)
 var kesinti := false             # elektrik kesintisi: bütün lambalar söner
 var _kesinti_t := 50.0
 var _aydin := 0.0
+var kalite := 2
+var _golge_t := 0.0
 var _parcalar := {}
+var _supurge := {}
+var supurge_mat: StandardMaterial3D
+
+# Katlar ve merdivenler
+const Katman := preload("res://scripts/katman.gd")
+const Yazi := preload("res://scripts/yazi.gd")
+var kat := 1
+var merdivenler: Array = []
+var _mer_xz := {}                # zemin kat hücresi -> merdiven
+var gecersiz := {}               # merdiven hücreleri: eşya / doğma noktası olmaz
+var baglar := {}                 # katlar arası bağlantı: hücre -> hücre
+var guvenli := Vector2i(-1, -1)  # güvenli oda hücresi
+
+# Etkileşimli eşyalar
+const Esyalar := preload("res://scripts/esyalar.gd")
+var etk: Array = []
+var dolu := {}                   # duvarında eşya olan hücreler
+var gorev := ""
+var kod := ""
+var fuse_box: Node3D
 
 
 ## dark_level: 0 (menü) .. 5 (en karanlık katman)
-func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_level: int = 1, mission_count: int = 0) -> void:
-	broken_chance = minf(0.55 + 0.03 * dark_level, 0.85)
+func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_level: int = 1, mission_count: int = 0, kat_say: int = 1, gorevli: bool = false) -> void:
+	kat = kat_say
+	broken_chance = minf(0.42 + 0.03 * dark_level, 0.74)
 	flicker_chance = 0.24 + 0.02 * dark_level
-	ambient_energy = maxf(0.026 - 0.002 * dark_level, 0.008)
+	ambient_energy = maxf(0.105 - 0.006 * dark_level, 0.05)
 	theme_id = clampi(dark_level, 1, 10)
 	th = _theme(theme_id)
 	theme_name = str(th["name"])
@@ -121,13 +144,23 @@ func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_le
 		_generate_corridor()
 	else:
 		_generate_maze()
+		if not is_demo:
+			_guvenli_sec()
 	_build_level()
 	_setup_environment()
-	start_cell = Vector2i(0, 0) if corridor else random_cell()
+	start_cell = Vector2i(0, 0)
+	if not corridor:
+		start_cell = random_cell()
+		while start_cell.x >= grid:
+			start_cell = random_cell()
 	_place_exit()
 	_place_bottles(bottle_count)
 	if not demo and not corridor:
 		_place_hides()
+	if mission_count > 0:
+		_build_mission(mission_count)
+	if not demo and not corridor:
+		Esyalar.yerlestir(self, Katman.bilgi(theme_id), gorevli)
 	if not demo:
 		_place_decor()
 	if not demo and not corridor and theme_id >= 1 and theme_id <= Story.PAGE_COUNT:
@@ -135,10 +168,8 @@ func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_le
 	if not demo and corridor:
 		_place_corridor_notes()
 		_build_elif()
-	if mission_count > 0:
-		_build_mission(mission_count)
 	if not demo and not corridor:
-		_place_batteries(maxi(2, grid * grid / 70))
+		_place_batteries(maxi(2, grid * genislik() / 70))
 	if not demo:
 		_build_classroom()
 		_build_garden()
@@ -150,38 +181,142 @@ func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_le
 
 # ---------------------------------------------------------------- labirent
 
+func kat_h() -> float:
+	return wall_h + 0.3
+
+
+func genislik() -> int:
+	return grid * kat
+
+
+## Her kat ayrı bir labirent; katlar merdiven hücreleriyle bağlanır.
+## Hücre (x + kat * grid, y): üst kat, ızgarada sağa eklenmiş gibi numaralanır.
 func _generate_maze() -> void:
 	east.clear()
 	south.clear()
-	for x in grid:
+	for x in genislik():
 		east.append([])
 		south.append([])
 		for y in grid:
 			east[x].append(true)
 			south[x].append(true)
-	var visited := {}
-	var stack: Array[Vector2i] = [Vector2i(0, 0)]
-	visited[Vector2i(0, 0)] = true
-	while not stack.is_empty():
-		var c: Vector2i = stack.back()
-		var nbrs: Array[Vector2i] = []
-		for d in DIRS:
-			var n: Vector2i = c + d
-			if in_grid(n) and not visited.has(n):
-				nbrs.append(n)
-		if nbrs.is_empty():
-			stack.pop_back()
-		else:
-			var n2: Vector2i = nbrs[rng.randi_range(0, nbrs.size() - 1)]
-			_open_between(c, n2)
-			visited[n2] = true
-			stack.append(n2)
-	for x in grid:
-		for y in grid:
-			if x < grid - 1 and east[x][y] and rng.randf() < extra_open:
-				east[x][y] = false
-			if y < grid - 1 and south[x][y] and rng.randf() < extra_open:
-				south[x][y] = false
+	if kat > 1:
+		_merdiven_sec()
+	for k in kat:
+		var ilk := Vector2i(k * grid, 0)
+		var visited := {ilk: true}
+		var stack: Array[Vector2i] = [ilk]
+		while not stack.is_empty():
+			var c: Vector2i = stack.back()
+			var nbrs: Array[Vector2i] = []
+			for d in DIRS:
+				var n: Vector2i = c + d
+				if in_grid(n) and n.x / grid == k and not visited.has(n) and not gecersiz.has(n):
+					nbrs.append(n)
+			if nbrs.is_empty():
+				stack.pop_back()
+			else:
+				var n2: Vector2i = nbrs[rng.randi_range(0, nbrs.size() - 1)]
+				_open_between(c, n2)
+				visited[n2] = true
+				stack.append(n2)
+		for x in range(k * grid, (k + 1) * grid):
+			for y in grid:
+				if x % grid < grid - 1 and east[x][y] and rng.randf() < extra_open:
+					east[x][y] = false
+				if y < grid - 1 and south[x][y] and rng.randf() < extra_open:
+					south[x][y] = false
+	for m in merdivenler:
+		var g := Vector2i(grid, 0)
+		for c in [m["s1"], m["s2"], m["s1"] + g, m["s2"] + g]:
+			_duvarla(c)
+		_open_between(m["giris"], m["s1"])
+		_open_between(m["s1"], m["s2"])
+		_open_between(m["s1"] + g, m["s2"] + g)
+		_open_between(m["s2"] + g, m["cikis"])
+		baglar[m["s2"]] = m["cikis"]
+		baglar[m["cikis"]] = m["s2"]
+
+
+## Tek girişi olan (ya da öyle yapılabilen) bir hücreyi güvenli oda seç
+func _guvenli_sec() -> void:
+	var toplam := bfs_dist(Vector2i(0, 0)).size()
+	for i in 200:
+		var c := random_cell()
+		if c.x >= grid or c == Vector2i.ZERO:
+			continue
+		var acik := komsular(c)
+		if acik.is_empty() or baglar.has(c):
+			continue
+		var yakin_mer := false
+		for n in acik:
+			if gecersiz.has(n):
+				yakin_mer = true
+		if yakin_mer or (acik.size() > 1 and i < 90):
+			continue
+		if acik.size() > 1:
+			var e0 := [east[c.x][c.y], south[c.x][c.y], east[c.x - 1][c.y] if c.x > 0 else true, south[c.x][c.y - 1] if c.y > 0 else true]
+			_duvarla(c)
+			_open_between(c, acik[0])
+			if bfs_dist(Vector2i(0, 0)).size() != toplam:
+				east[c.x][c.y] = e0[0]
+				south[c.x][c.y] = e0[1]
+				if c.x > 0:
+					east[c.x - 1][c.y] = e0[2]
+				if c.y > 0:
+					south[c.x][c.y - 1] = e0[3]
+				continue
+		guvenli = c
+		return
+
+
+func _duvarla(c: Vector2i) -> void:
+	east[c.x][c.y] = true
+	south[c.x][c.y] = true
+	if c.x > 0:
+		east[c.x - 1][c.y] = true
+	if c.y > 0:
+		south[c.x][c.y - 1] = true
+
+
+func _merdiven_sec() -> void:
+	var sayi := 2 if grid >= 14 else 1
+	var deneme := 0
+	while merdivenler.size() < sayi and deneme < 200:
+		deneme += 1
+		var d := 1 if rng.randf() < 0.5 else -1
+		var s1 := Vector2i(rng.randi_range(3, grid - 4), rng.randi_range(2, grid - 3))
+		var s2 := s1 + Vector2i(d, 0)
+		var ok := true
+		for x in [s1.x - d, s2.x + d]:
+			if x < 1 or x > grid - 2:
+				ok = false
+		for m in merdivenler:
+			if absi(m["s1"].x - s1.x) + absi(m["s1"].y - s1.y) < grid / 2:
+				ok = false
+		if not ok:
+			continue
+		merdivenler.append({"s1": s1, "s2": s2, "d": d, "giris": s1 - Vector2i(d, 0), "cikis": s2 + Vector2i(d + grid, 0)})
+		for c in [s1, s2]:
+			gecersiz[c] = true
+			gecersiz[c + Vector2i(grid, 0)] = true
+			_mer_xz[c] = merdivenler.back()
+
+
+## Verilen noktanın bulunduğu yerin zemin yüksekliği (rampa dahil)
+func zemin_y(p: Vector3) -> float:
+	var c := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+	if _mer_xz.has(c):
+		var m: Dictionary = _mer_xz[c]
+		var bas: float = (m["s1"].x + (0.0 if m["d"] > 0 else 1.0)) * CELL
+		var t: float = ((p.x - bas) * m["d"] - 0.6) / (CELL * 2.0 - 1.2)
+		return clampf(t, 0.0, 1.0) * kat_h()
+	return clampi(floori((p.y + 0.8) / kat_h()), 0, kat - 1) * kat_h()
+
+
+## Kat farkını da sayan uzaklık (üst kattaki şey yakında sayılmaz)
+func mesafe(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length() + maxf(absf(a.y - b.y) - 1.2, 0.0) * 6.0
 
 
 ## Son bölüm: tek, dümdüz ve upuzun bir koridor (x = 0 sütunu).
@@ -197,7 +332,7 @@ func _generate_corridor() -> void:
 
 
 func in_grid(c: Vector2i) -> bool:
-	return c.x >= 0 and c.y >= 0 and c.x < grid and c.y < grid
+	return c.x >= 0 and c.y >= 0 and c.x < genislik() and c.y < grid
 
 
 func _open_between(a: Vector2i, b: Vector2i) -> void:
@@ -212,11 +347,11 @@ func _open_between(a: Vector2i, b: Vector2i) -> void:
 
 
 func can_move(c: Vector2i, n: Vector2i) -> bool:
-	if not in_grid(n):
-		return false
-	if n.x == c.x + 1:
+	if not in_grid(n) or (n.x >= grid and gecersiz.has(n)):
+		return false   # üst kattaki merdiven boşluğu yürünemez
+	if n.x == c.x + 1 and n.y == c.y:
 		return not east[c.x][c.y]
-	if n.x == c.x - 1:
+	if n.x == c.x - 1 and n.y == c.y:
 		return not east[n.x][n.y]
 	if n.y == c.y + 1:
 		return not south[c.x][c.y]
@@ -225,24 +360,53 @@ func can_move(c: Vector2i, n: Vector2i) -> bool:
 	return false
 
 
+func komsular(c: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for d in DIRS:
+		if can_move(c, c + d):
+			out.append(c + d)
+	if baglar.has(c):
+		out.append(baglar[c])
+	return out
+
+
 func cell_center(c: Vector2i) -> Vector3:
-	return Vector3((c.x + 0.5) * CELL, 0.0, (c.y + 0.5) * CELL)
+	var y := float(c.x / grid) * kat_h()
+	if _mer_xz.has(c):
+		y = kat_h() * (0.25 if _mer_xz[c]["s1"] == c else 0.75)
+	return Vector3((c.x % grid + 0.5) * CELL, y, (c.y + 0.5) * CELL)
 
 
 func world_to_cell(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(int(floor(p.x / CELL)), 0, grid - 1), clampi(int(floor(p.z / CELL)), 0, grid - 1))
+	var c := Vector2i(clampi(int(floor(p.x / CELL)), 0, grid - 1), clampi(int(floor(p.z / CELL)), 0, grid - 1))
+	if kat > 1 and not _mer_xz.has(c):
+		c.x += clampi(floori((p.y + 0.8) / kat_h()), 0, kat - 1) * grid
+	return c
 
 
 func random_cell() -> Vector2i:
-	return Vector2i(rng.randi_range(0, grid - 1), rng.randi_range(0, grid - 1))
+	for i in 60:
+		var c := Vector2i(rng.randi_range(0, genislik() - 1), rng.randi_range(0, grid - 1))
+		if not gecersiz.has(c) and c != guvenli:
+			return c
+	return Vector2i.ZERO
 
 
 func fx_random_cell() -> Vector2i:
-	return Vector2i(fx_rng.randi_range(0, grid - 1), fx_rng.randi_range(0, grid - 1))
+	for i in 60:
+		var c := Vector2i(fx_rng.randi_range(0, genislik() - 1), fx_rng.randi_range(0, grid - 1))
+		if not gecersiz.has(c) and c != guvenli:
+			return c
+	return Vector2i.ZERO
 
 
 func fx_random_cell_near(c: Vector2i, r: int) -> Vector2i:
-	return Vector2i(clampi(c.x + fx_rng.randi_range(-r, r), 0, grid - 1), clampi(c.y + fx_rng.randi_range(-r, r), 0, grid - 1))
+	var k := c.x / grid * grid
+	for i in 30:
+		var n := Vector2i(clampi(c.x + fx_rng.randi_range(-r, r), k, k + grid - 1), clampi(c.y + fx_rng.randi_range(-r, r), 0, grid - 1))
+		if not gecersiz.has(n) and n != guvenli:
+			return n
+	return c
 
 
 func bfs_dist(from: Vector2i) -> Dictionary:
@@ -253,9 +417,8 @@ func bfs_dist(from: Vector2i) -> Dictionary:
 	while i < q.size():
 		var c := q[i]
 		i += 1
-		for d in DIRS:
-			var n: Vector2i = c + d
-			if not dist.has(n) and can_move(c, n):
+		for n in komsular(c):
+			if not dist.has(n):
 				dist[n] = dist[c] + 1
 				q.append(n)
 	return dist
@@ -271,9 +434,8 @@ func bfs_path(from: Vector2i, to: Vector2i) -> Array:
 		i += 1
 		if c == to:
 			break
-		for d in DIRS:
-			var n: Vector2i = c + d
-			if not prev.has(n) and can_move(c, n):
+		for n in komsular(c):
+			if not prev.has(n):
 				prev[n] = c
 				q.append(n)
 	var path: Array = []
@@ -301,94 +463,30 @@ func far_cell(from_pos: Vector3, min_steps: int) -> Vector2i:
 
 # ---------------------------------------------------------------- malzemeler
 
-const SHADER_HEAD := """
-shader_type spatial;
-varying vec3 wpos;
-varying vec3 wnorm;
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-uniform int quality = 2;
-float fbm(vec2 p) {
-	float v = 0.0; float a = 0.5;
-	int oct = quality >= 1 ? 4 : 2;
-	for (int i = 0; i < 4; i++) {
-		if (i >= oct) { break; }
-		v += a * vnoise(p); p *= 2.03; a *= 0.5;
-	}
-	return v;
-}
-// Kabartma (normal map) - sadece yüksek kalitede
-vec3 bump_nm(vec2 uv, float scale, float strength) {
-	float e = 0.35 / scale;
-	float h = vnoise(uv * scale) + 0.5 * vnoise(uv * scale * 2.7);
-	float hx = vnoise((uv + vec2(e, 0.0)) * scale) + 0.5 * vnoise((uv + vec2(e, 0.0)) * scale * 2.7);
-	float hy = vnoise((uv + vec2(0.0, e)) * scale) + 0.5 * vnoise((uv + vec2(0.0, e)) * scale * 2.7);
-	return normalize(vec3((h - hx) * strength, (h - hy) * strength, 1.0)) * 0.5 + 0.5;
-}
-"""
-
-const WALL_FRAG := """
-void fragment() {
-	vec2 uv;
-	if (abs(wnorm.x) > 0.5) { uv = wpos.zy; } else if (abs(wnorm.z) > 0.5) { uv = wpos.xy; } else { uv = wpos.xz; }
-	// düz boyalı duvar: desen yok, sadece hafif leke ve kir
-	vec3 col = vec3(0.80, 0.74, 0.46);
-	col *= mix(0.82, 1.0, smoothstep(0.3, 0.62, fbm(uv * 0.45 + 13.0)));
-	col *= mix(0.72, 1.0, smoothstep(0.0, 0.6, wpos.y));
-	col *= 0.97 + 0.03 * fbm(uv * 6.0);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 12.0, 0.4); }
-	ROUGHNESS = 0.85;
-}
-"""
-
-const FLOOR_FRAG := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	// düz zemin (halı yok): hafif lekeli, mat
-	vec3 col = vec3(0.50, 0.44, 0.30);
-	col *= mix(0.75, 1.0, smoothstep(0.3, 0.6, fbm(uv * 0.3 + 7.0)));
-	col *= 0.96 + 0.04 * fbm(uv * 3.0);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 8.0, 0.3); }
-	ROUGHNESS = 0.8;
-}
-"""
-
-const CEIL_FRAG := """
-void fragment() {
-	vec2 uv = wpos.xz / 0.6;
-	vec2 g = abs(fract(uv) - 0.5);
-	float line = step(0.47, max(g.x, g.y));
-	vec3 col = vec3(0.83, 0.80, 0.67) * (0.9 + 0.1 * fbm(uv * 4.0));
-	col = mix(col, vec3(0.45, 0.42, 0.32), line);
-	col *= mix(0.68, 1.0, smoothstep(0.3, 0.55, fbm(wpos.xz * 0.4 + 3.0)));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 18.0, 1.0); }
-	ROUGHNESS = 0.95;
-}
-"""
-
-
-func _shader_mat(frag: String) -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = SHADER_HEAD + frag
+func _yuzey(v: Array) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = sh
+	m.shader = preload("res://scripts/yuzey.gdshader")
+	m.set_shader_parameter("doku", Katman.doku(v[0]))
+	m.set_shader_parameter("doku_n", Katman.doku(v[0] + "_n"))
+	m.set_shader_parameter("olcek", v[1])
+	m.set_shader_parameter("renk", Color(v[2]))
+	m.set_shader_parameter("kir", v[3])
+	m.set_shader_parameter("islak", v[4])
+	m.set_shader_parameter("n_guc", v[5])
+	m.set_shader_parameter("kat_h", kat_h())
+	m.set_shader_parameter("duvar_h", wall_h)
+	if v.size() > 6:
+		m.set_shader_parameter("alt_renk", Color(v[6]))
+		m.set_shader_parameter("alt_h", v[7])
 	return m
 
 
 func _make_materials() -> void:
-	wall_mat = _shader_mat(th["wall"])
-	floor_mat = _shader_mat(th["floor"])
-	ceil_mat = _shader_mat(th["ceil"])
+	var y: Array = Katman.YUZEY[theme_id]
+	wall_mat = _yuzey(y[0])
+	floor_mat = _yuzey(y[1])
+	ceil_mat = _yuzey(y[2])
+	supurge_mat = _mat(Color(th.get("supurge", Color(0.23, 0.18, 0.11))), 0.45)
 	panel_mat = StandardMaterial3D.new()
 	panel_mat.albedo_color = Color(1, 1, 0.95)
 	panel_mat.emission_enabled = true
@@ -401,12 +499,17 @@ func _make_materials() -> void:
 # ---------------------------------------------------------------- seviye
 
 func _add_wall(center: Vector3, size: Vector3) -> void:
+	_parcala(_parcalar, center, size)
+	_parcala(_supurge, Vector3(center.x, center.y - size.y * 0.5 + 0.055, center.z), Vector3(size.x + 0.035, 0.11, size.z + 0.035))
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
 	col.shape = shape
 	col.position = center
 	_walls_body.add_child(col)
+
+
+func _parcala(hedef: Dictionary, center: Vector3, size: Vector3) -> void:
 	# görüntü PARCA boyunda bölünür (desen dünya konumundan geldiği için ek yeri görünmez)
 	var a := center - size * 0.5
 	var b := center + size * 0.5
@@ -419,13 +522,13 @@ func _add_wall(center: Vector3, size: Vector3) -> void:
 			if x1 - x0 < 0.001 or z1 - z0 < 0.001:
 				continue
 			var key := Vector2i(ix, iz)
-			if not _parcalar.has(key):
+			if not hedef.has(key):
 				var st := SurfaceTool.new()
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)
-				_parcalar[key] = st
+				hedef[key] = st
 			var bm := BoxMesh.new()
 			bm.size = Vector3(x1 - x0, size.y, z1 - z0)
-			_parcalar[key].append_from(bm, 0, Transform3D(Basis(), Vector3((x0 + x1) * 0.5, center.y, (z0 + z1) * 0.5)))
+			hedef[key].append_from(bm, 0, Transform3D(Basis(), Vector3((x0 + x1) * 0.5, center.y, (z0 + z1) * 0.5)))
 
 
 func _begin_walls() -> void:
@@ -435,119 +538,249 @@ func _begin_walls() -> void:
 
 
 func _end_walls() -> void:
-	for key in _parcalar:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _parcalar[key].commit()
-		mi.material_override = wall_mat
-		add_child(mi)
-	_parcalar.clear()
-
-
-## Zemin / tavan: PARCA boyunda karelere bölünmüş düzlem
-func _duzlem(size: float, y: float, ters: bool, m: Material) -> void:
-	var n := ceili(size / PARCA)
-	for ix in n:
-		for iz in n:
-			var w := minf(PARCA, size - ix * PARCA)
-			var d := minf(PARCA, size - iz * PARCA)
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(w, d)
-			pm.flip_faces = ters
+	for cift in [[_parcalar, wall_mat], [_supurge, supurge_mat]]:
+		for key in cift[0]:
 			var mi := MeshInstance3D.new()
-			mi.mesh = pm
-			mi.material_override = m
-			mi.position = Vector3(ix * PARCA + w * 0.5, y, iz * PARCA + d * 0.5)
+			mi.mesh = cift[0][key].commit()
+			mi.material_override = cift[1]
+			if cift[1] == supurge_mat:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+		cift[0].clear()
+
+
+## Bir katın zemini ya da tavanı: PARCA boyunda karelere bölünür, merdiven boşlukları delik kalır
+func _duzlem(k: int, y: float, ters: bool, m: Material) -> void:
+	var parca := {}
+	for x in grid:
+		for z in grid:
+			if kat > 1 and _mer_xz.has(Vector2i(x, z)) and ((ters and k == 0) or (not ters and k == 1)):
+				continue
+			var key := Vector2i(x / 2, z / 2)
+			if not parca.has(key):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				parca[key] = st
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(CELL, CELL)
+			pm.flip_faces = ters
+			parca[key].append_from(pm, 0, Transform3D(Basis(), Vector3((x + 0.5) * CELL, y, (z + 0.5) * CELL)))
+	for key in parca:
+		var mi := MeshInstance3D.new()
+		mi.mesh = parca[key].commit()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		add_child(mi)
+
+
+## Üst katın döşemesi (çarpışma): merdiven boşlukları açık
+func _doseme(k: int) -> void:
+	var body := StaticBody3D.new()
+	add_child(body)
+	for z in grid:
+		var x := 0
+		while x < grid:
+			if _mer_xz.has(Vector2i(x, z)):
+				x += 1
+				continue
+			var x0 := x
+			while x < grid and not _mer_xz.has(Vector2i(x, z)):
+				x += 1
+			var col := CollisionShape3D.new()
+			var sh := BoxShape3D.new()
+			sh.size = Vector3((x - x0) * CELL, 0.3, CELL)
+			col.shape = sh
+			col.position = Vector3((x0 + x) * 0.5 * CELL, k * kat_h() - 0.15, (z + 0.5) * CELL)
+			body.add_child(col)
+
+
+func _build_merdiven(m: Dictionary) -> void:
+	var d: float = m["d"]
+	var h := kat_h()
+	var bas := Vector3((m["s1"].x + (0.0 if d > 0 else 1.0)) * CELL + d * 0.6, 0, (m["s1"].y + 0.5) * CELL)
+	var boy := CELL * 2.0 - 1.2
+	var kok := Node3D.new()
+	kok.position = bas
+	kok.rotation.y = 0.0 if d > 0 else PI
+	add_child(kok)
+	# basamaklar (yerel +X yukarı)
+	var n := ceili(h / 0.175)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in n:
+		var ust := h * (i + 1) / n
+		var bm := BoxMesh.new()
+		bm.size = Vector3(boy / n, ust, CELL - WALL_T)
+		st.append_from(bm, 0, Transform3D(Basis(), Vector3((i + 0.5) * boy / n, ust * 0.5, 0)))
+		var bu := BoxMesh.new()
+		bu.size = Vector3(0.05, 0.022, CELL - WALL_T)
+		st2.append_from(bu, 0, Transform3D(Basis(), Vector3(i * boy / n + 0.012, ust, 0)))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = floor_mat
+	kok.add_child(mi)
+	var mi2 := MeshInstance3D.new()
+	mi2.mesh = st2.commit()
+	mi2.material_override = _dmat("basamak", Color(0.55, 0.46, 0.2), 0.5)
+	kok.add_child(mi2)
+	# merdiven boşluğunun üst kat hizasındaki alın döşemesi
+	_box(kok, Vector3(0.6, 0.3, CELL - WALL_T), Vector3(boy + 0.3, h - 0.151, 0), floor_mat)
+	# çarpışma: düz rampa + üst sahanlık
+	var body := StaticBody3D.new()
+	kok.add_child(body)
+	var rampa := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	var uz := sqrt(boy * boy + h * h)
+	sh.size = Vector3(uz + 0.3, 0.2, CELL)
+	rampa.shape = sh
+	rampa.rotation.z = atan2(h, boy)
+	rampa.position = Vector3(boy * 0.5, h * 0.5, 0) + Vector3(sin(rampa.rotation.z), -cos(rampa.rotation.z), 0) * 0.1
+	body.add_child(rampa)
+	var sah := CollisionShape3D.new()
+	var sb := BoxShape3D.new()
+	sb.size = Vector3(0.6, 0.3, CELL)
+	sah.shape = sb
+	sah.position = Vector3(boy + 0.38, h - 0.15, 0)   # rampanın ucu sahanlığın biraz üstüne biner: takılma olmaz
+	body.add_child(sah)
+	# korkuluklar
+	var metal := _dmat("korkuluk", Color(0.32, 0.32, 0.33), 0.35)
+	metal.metallic = 0.8
+	for z in [-1.0, 1.0]:
+		var zz: float = z * (CELL * 0.5 - WALL_T * 0.5 - 0.09)
+		var r := _dcyl(kok, 0.025, uz, Vector3(boy * 0.5, h * 0.5 + 0.92, zz), metal, Vector3(0, 0, atan2(h, boy) - PI * 0.5))
+		r.name = "korkuluk"
+		for i in 5:
+			_dbox(kok, Vector3(0.03, 0.03, 0.1), Vector3(boy * (0.1 + i * 0.2), h * (0.1 + i * 0.2) + 0.9, zz + z * 0.05), metal)
+	# yön levhaları
+	for i in 2:
+		var lb := Label3D.new()
+		lb.text = "2. KAT  ↑" if i == 0 else "1. KAT  ↓"
+		lb.font = Yazi.baslik()
+		lb.font_size = 90
+		lb.pixel_size = 0.004
+		lb.outline_size = 0
+		lb.modulate = Color(0.95, 0.9, 0.7)
+		lb.shaded = true
+		lb.position = Vector3(0.9 if i == 0 else boy - 0.6, 1.9 if i == 0 else h + 1.9, -(CELL * 0.5 - WALL_T * 0.5 - 0.02))
+		kok.add_child(lb)
+	var l := OmniLight3D.new()
+	l.light_color = th["light"]
+	l.light_energy = float(th["light_energy"]) * 0.7
+	l.omni_range = 7.5
+	l.position = Vector3(boy * 0.5, h + wall_h - 0.5, 0)
+	kok.add_child(l)
 
 
 func _build_level() -> void:
 	var size := grid * CELL
-	var center := Vector3(size * 0.5, 0.0, size * 0.5)
-
-	_duzlem(size, 0.0, false, floor_mat)
 	var fb := StaticBody3D.new()
 	var fc := CollisionShape3D.new()
 	var fs := BoxShape3D.new()
 	fs.size = Vector3(size, 1.0, size)
 	fc.shape = fs
 	fb.add_child(fc)
-	fb.position = center + Vector3(0, -0.5, 0)
+	fb.position = Vector3(size * 0.5, -0.5, size * 0.5)
 	add_child(fb)
-
-	_duzlem(size, wall_h, true, ceil_mat)
-
 	_begin_walls()
-	_add_wall(Vector3(size * 0.5, wall_h * 0.5, 0.0), Vector3(size + WALL_T, wall_h, WALL_T))
-	_add_wall(Vector3(size * 0.5, wall_h * 0.5, size), Vector3(size + WALL_T, wall_h, WALL_T))
-	_add_wall(Vector3(0.0, wall_h * 0.5, size * 0.5), Vector3(WALL_T, wall_h, size + WALL_T))
-	_add_wall(Vector3(size, wall_h * 0.5, size * 0.5), Vector3(WALL_T, wall_h, size + WALL_T))
-
-	for x in grid - 1:
-		var y := 0
-		while y < grid:
-			if east[x][y]:
-				var y0 := y
-				while y < grid and east[x][y]:
+	for k in kat:
+		var y0 := k * kat_h()
+		var hh := wall_h if k == kat - 1 else kat_h()
+		var yc := y0 + hh * 0.5
+		var kx := k * grid
+		_duzlem(k, y0, false, floor_mat)
+		_duzlem(k, y0 + wall_h, true, ceil_mat)
+		if k > 0:
+			_doseme(k)
+		_add_wall(Vector3(size * 0.5, yc, 0.0), Vector3(size + WALL_T, hh, WALL_T))
+		_add_wall(Vector3(size * 0.5, yc, size), Vector3(size + WALL_T, hh, WALL_T))
+		_add_wall(Vector3(0.0, yc, size * 0.5), Vector3(WALL_T, hh, size + WALL_T))
+		_add_wall(Vector3(size, yc, size * 0.5), Vector3(WALL_T, hh, size + WALL_T))
+		for x in grid - 1:
+			var y := 0
+			while y < grid:
+				if east[kx + x][y]:
+					var i0 := y
+					while y < grid and east[kx + x][y]:
+						y += 1
+					_add_wall(Vector3((x + 1) * CELL, yc, (i0 + y) * CELL * 0.5), Vector3(WALL_T, hh, (y - i0) * CELL + WALL_T))
+				else:
 					y += 1
-				var z0 := y0 * CELL
-				var z1 := y * CELL
-				_add_wall(Vector3((x + 1) * CELL, wall_h * 0.5, (z0 + z1) * 0.5), Vector3(WALL_T, wall_h, z1 - z0 + WALL_T))
-			else:
-				y += 1
-	for y in grid - 1:
-		var x := 0
-		while x < grid:
-			if south[x][y]:
-				var x0 := x
-				while x < grid and south[x][y]:
+		for y in grid - 1:
+			var x := 0
+			while x < grid:
+				if south[kx + x][y]:
+					var j0 := x
+					while x < grid and south[kx + x][y]:
+						x += 1
+					_add_wall(Vector3((j0 + x) * CELL * 0.5, yc, (y + 1) * CELL), Vector3((x - j0) * CELL + WALL_T, hh, WALL_T))
+				else:
 					x += 1
-				var a := x0 * CELL
-				var b := x * CELL
-				_add_wall(Vector3((a + b) * 0.5, wall_h * 0.5, (y + 1) * CELL), Vector3(b - a + WALL_T, wall_h, WALL_T))
-			else:
-				x += 1
-
-	if pillars:
-		_add_pillars()
+		if pillars:
+			for x in range(1, grid):
+				for y in range(1, grid):
+					if rng.randf() < 0.45 and not _mer_yakin(x, y):
+						_add_wall(Vector3(x * CELL, yc, y * CELL), Vector3(0.7, hh, 0.7))
 	_end_walls()
+	for m in merdivenler:
+		_build_merdiven(m)
 
 	var panel_mesh := BoxMesh.new()
-	panel_mesh.size = Vector3(1.2, 0.04, 0.6)
+	panel_mesh.size = Vector3(1.14, 0.03, 0.54)
+	var kasa_mesh := BoxMesh.new()
+	kasa_mesh.size = Vector3(1.26, 0.07, 0.66)
 	var static_on: Array = []
 	var static_off: Array = []
-	for x in grid:
-		for y in grid:
-			if corridor and x != 0:
-				continue
-			var pos := cell_center(Vector2i(x, y)) + Vector3(0, wall_h - 0.02, 0)
-			var broken := rng.randf() < broken_chance
-			var flick := rng.randf() < flicker_chance
-			if broken:
-				static_off.append(pos)
-				continue
-			if x % 2 == 0 and y % 2 == 0:
-				var mi := MeshInstance3D.new()
-				mi.mesh = panel_mesh
-				mi.position = pos
-				var m := panel_mat.duplicate() as StandardMaterial3D
-				mi.material_override = m
-				add_child(mi)
-				var l := OmniLight3D.new()
-				l.position = pos + Vector3(0, -0.3, 0)
-				l.light_color = th["light"]
-				l.light_energy = float(th["light_energy"]) * 0.62
-				l.omni_range = 6.0
-				l.omni_attenuation = 1.2
-				l.shadow_enabled = false
-				l.distance_fade_enabled = true
-				l.distance_fade_begin = 30.0
-				l.distance_fade_length = 8.0
-				add_child(l)
-				lights.append({"light": l, "mat": m, "pos": l.position, "flicker": flick, "on": true, "t": 0.5})
-			else:
-				static_on.append(pos)
+	var kasa: Array = []
+	for k in kat:
+		for x in grid:
+			for y in grid:
+				if corridor and x != 0:
+					continue
+				if kat > 1 and _mer_xz.has(Vector2i(x, y)):
+					continue
+				var pos := cell_center(Vector2i(k * grid + x, y)) + Vector3(0, wall_h - 0.055, 0)
+				var broken := rng.randf() < broken_chance
+				var flick := rng.randf() < flicker_chance
+				kasa.append(pos + Vector3(0, 0.03, 0))
+				if broken:
+					static_off.append(pos)
+					continue
+				if x % 2 == 0 and y % 2 == 0 or corridor:
+					var mi := MeshInstance3D.new()
+					mi.mesh = panel_mesh
+					mi.position = pos
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var m := panel_mat.duplicate() as StandardMaterial3D
+					mi.material_override = m
+					add_child(mi)
+					var l := OmniLight3D.new()
+					l.position = pos + Vector3(0, -0.35, 0)
+					l.light_color = th["light"]
+					l.light_energy = float(th["light_energy"]) * 1.15
+					l.light_size = 0.25
+					l.light_volumetric_fog_energy = 0.7
+					l.omni_range = 7.0
+					l.omni_attenuation = 1.35
+					l.shadow_enabled = false
+					l.distance_fade_enabled = true
+					l.distance_fade_begin = 30.0
+					l.distance_fade_length = 8.0
+					add_child(l)
+					lights.append({"light": l, "mat": m, "pos": l.position, "flicker": flick, "on": true, "t": 0.5})
+				else:
+					static_on.append(pos)
+	_multimesh(kasa_mesh, _dmat("lamba_kasa", Color(0.7, 0.69, 0.62), 0.5), kasa)
 	_multimesh(panel_mesh, panel_mat, static_on)
 	_multimesh(panel_mesh, dark_panel_mat, static_off)
+
+
+func _mer_yakin(x: int, y: int) -> bool:
+	for c in [Vector2i(x, y), Vector2i(x - 1, y), Vector2i(x, y - 1), Vector2i(x - 1, y - 1)]:
+		if _mer_xz.has(c) or _mer_xz.has(c + Vector2i(1, 0)) or _mer_xz.has(c - Vector2i(1, 0)):
+			return true
+	return false
 
 
 ## Aynı nesneden çok sayıda tek çizimde (performans)
@@ -569,39 +802,56 @@ func _multimesh(mesh: Mesh, mat: Material, positions: Array) -> void:
 func _setup_environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(th["bg"]) * 0.3
+	env.background_color = Color(th["bg"]) * 0.2
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = th["ambient"]
 	env.ambient_light_energy = ambient_energy
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.08
-	env.ssao_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.ssao_radius = 0.9
+	env.ssao_intensity = 2.4
+	env.ssao_power = 1.6
+	env.ssil_intensity = 0.8
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_read_sky_light = false
+	env.sdfgi_min_cell_size = 0.25
+	env.sdfgi_cascades = 4
+	env.sdfgi_energy = 0.8
+	env.sdfgi_bounce_feedback = 0.3
+	env.volumetric_fog_albedo = Color(th["light"]).lerp(Color.WHITE, 0.5)
+	env.volumetric_fog_density = 0.022
+	env.volumetric_fog_length = 26.0
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_gi_inject = 0.3
 	env.fog_enabled = true
 	env.fog_light_color = Color(th["fog"]) * _sis_renk()
 	env.fog_density = _sis_yogunluk()
-	env.tonemap_exposure = 0.85
-	# soluk, sert kontrastlı görüntü
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
-	env.adjustment_saturation = 0.78
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 0.92
+	set_parlaklik(1.0)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 
 func _sis_renk() -> float:
-	return 0.5 if corridor else 0.16
+	return 0.5 if corridor else 0.1
 
 
 func _sis_yogunluk() -> float:
-	return float(th["fog_d"]) + (0.012 if corridor else 0.035)
+	return float(th["fog_d"]) * 0.8 + (0.01 if corridor else 0.018)
 
 
 func set_parlaklik(p: float) -> void:
 	if env != null:
-		env.tonemap_exposure = 0.85 * p
+		env.tonemap_exposure = 1.35 * p
 
 
 ## Sınıfta, bahçede ve sinematiklerde normal ışık; labirentte karanlık
@@ -609,26 +859,44 @@ func aydinlik(delta: float, on: bool) -> void:
 	if env == null:
 		return
 	_aydin = move_toward(_aydin, 1.0 if on else 0.0, delta * 4.0)
-	env.ambient_light_energy = lerpf(ambient_energy, 0.085, _aydin)
-	env.fog_density = lerpf(_sis_yogunluk(), 0.02, _aydin)
+	env.ambient_light_energy = lerpf(ambient_energy, 0.16, _aydin)
+	env.fog_density = lerpf(_sis_yogunluk(), 0.004, _aydin)
 	env.fog_light_color = Color(th["fog"]) * lerpf(_sis_renk(), 1.0, _aydin)
 
 
+## 0 düşük, 1 orta, 2 yüksek, 3 ultra
 func apply_quality(q: int) -> void:
+	kalite = q
 	for m in [wall_mat, floor_mat, ceil_mat]:
 		if m != null:
 			m.set_shader_parameter("quality", q)
 	if env == null:
 		return
-	env.ssao_enabled = q >= 2
+	var ileri := RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssao_enabled = q >= 1 and ileri
+	env.ssil_enabled = q >= 3 and ileri
+	env.ssr_enabled = q >= 2 and ileri
+	env.sdfgi_enabled = q >= 3 and ileri and not demo
+	env.volumetric_fog_enabled = q >= 2 and ileri
 	env.glow_enabled = q >= 1
-	var fade := 32.0
-	if q == 0:
-		fade = 16.0
-	elif q == 1:
-		fade = 24.0
+	var fade: float = [14.0, 22.0, 32.0, 40.0][clampi(q, 0, 3)]
 	for d in lights:
 		d["light"].distance_fade_begin = fade
+
+
+## En yakın lambalara gerçek gölge verir (hepsine vermek çok pahalı)
+func golge_guncelle(p: Vector3) -> void:
+	var adet: int = [0, 0, 3, 6][clampi(kalite, 0, 3)]
+	var sirali: Array = []
+	for d in lights:
+		var u: float = (d["pos"] as Vector3).distance_squared_to(p)
+		sirali.append([u, d["light"]])
+	sirali.sort_custom(func(a, b) -> bool: return a[0] < b[0])
+	for i in sirali.size():
+		var l: OmniLight3D = sirali[i][1]
+		var on := i < adet
+		if l.shadow_enabled != on:
+			l.shadow_enabled = on
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
@@ -647,7 +915,7 @@ func _place_exit() -> void:
 	var bd := -1
 	for k in dist:
 		# kapı mutlaka bir duvara monte edilsin (ortada boşlukta durmasın)
-		if dist[k] > bd and (corridor or _has_wall(k)):
+		if dist[k] > bd and k != guvenli and not gecersiz.has(k) and (corridor or _has_wall(k)):
 			bd = dist[k]
 			best = k
 	var s := _wall_side(best)
@@ -673,15 +941,15 @@ func _place_exit() -> void:
 
 ## Hücrenin duvarlı bir kenarını seç (kapı / sigorta kutusu / not için). Yoksa ZERO.
 func _has_wall(cell: Vector2i) -> bool:
-	return cell.x == grid - 1 or cell.x == 0 or cell.y == grid - 1 or cell.y == 0 \
+	return cell.x % grid == grid - 1 or cell.x % grid == 0 or cell.y == grid - 1 or cell.y == 0 \
 		or east[cell.x][cell.y] or east[cell.x - 1][cell.y] or south[cell.x][cell.y] or south[cell.x][cell.y - 1]
 
 
 func _wall_side(cell: Vector2i) -> Vector2i:
 	var sides: Array[Vector2i] = []
-	if cell.x == grid - 1 or east[cell.x][cell.y]:
+	if cell.x % grid == grid - 1 or east[cell.x][cell.y]:
 		sides.append(Vector2i(1, 0))
-	if cell.x == 0 or east[cell.x - 1][cell.y]:
+	if cell.x % grid == 0 or east[cell.x - 1][cell.y]:
 		sides.append(Vector2i(-1, 0))
 	if cell.y == grid - 1 or south[cell.x][cell.y]:
 		sides.append(Vector2i(0, 1))
@@ -697,8 +965,8 @@ func _wall_side(cell: Vector2i) -> Vector2i:
 func _build_exit_door(door: Node3D) -> void:
 	var frame := _mat(Color(0.28, 0.29, 0.3), 0.35)
 	frame.metallic = 0.7
-	var leaf_m := _mat(Color(0.55, 0.38, 0.22), 0.55)
-	var panel_m := _mat(Color(0.47, 0.32, 0.18), 0.6)
+	var leaf_m := _ahsap(Color(0.55, 0.38, 0.22), 0.55)
+	var panel_m := _ahsap(Color(0.47, 0.32, 0.18), 0.6)
 	var metal := _mat(Color(0.75, 0.75, 0.78), 0.25)
 	metal.metallic = 1.0
 	var glass := _mat(Color(0.1, 0.12, 0.14), 0.05)
@@ -730,7 +998,9 @@ func _build_exit_door(door: Node3D) -> void:
 	var sign_box := _mat(Color(0.08, 0.08, 0.08), 0.4)
 	_box(door, Vector3(0.7, 0.26, 0.12), Vector3(0, 2.6, 0.06), sign_box)
 	var exit_sign := Label3D.new()
-	exit_sign.text = "EXIT"
+	exit_sign.text = "ÇIKIŞ"
+	exit_sign.font = Yazi.baslik(2)
+	exit_sign.outline_size = 0
 	exit_sign.font_size = 80
 	exit_sign.pixel_size = 0.004
 	exit_sign.modulate = Color(0.25, 1.0, 0.35)
@@ -757,7 +1027,7 @@ func _build_exit_door(door: Node3D) -> void:
 func update_exit_door(delta: float, ppos: Vector3) -> void:
 	if exit_leaf == null or exit_door == null:
 		return
-	var near := corridor or Vector2(ppos.x - exit_pos.x, ppos.z - exit_pos.z).length() < 5.0
+	var near := corridor or mesafe(ppos, exit_pos) < 5.0
 	var target := deg_to_rad(-105.0) if (exit_unlocked and near) else 0.0
 	exit_leaf.rotation.y = move_toward(exit_leaf.rotation.y, target, 2.6 * delta)
 	exit_open = exit_unlocked and absf(exit_leaf.rotation.y) > deg_to_rad(55.0)
@@ -766,7 +1036,7 @@ func update_exit_door(delta: float, ppos: Vector3) -> void:
 
 ## Oyuncu açık kapının içine (ışığa) girdi mi?
 func entered_exit(ppos: Vector3) -> bool:
-	if not exit_open:
+	if not exit_open or absf(ppos.y - exit_pos.y) > 1.5:
 		return false
 	if Vector2(ppos.x - exit_portal.x, ppos.z - exit_portal.z).length() < 1.1:
 		return true
@@ -929,6 +1199,22 @@ func _mat(c: Color, rough: float = 0.8) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = rough
+	# düz renk plastik durmasın: çizik / leke / pürüz
+	m.albedo_texture = Katman.doku("detay")
+	m.normal_enabled = true
+	m.normal_texture = Katman.doku("detay_n")
+	m.normal_scale = 0.35
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * 0.9
+	return m
+
+
+## Ahşap malzeme (sıra, masa, kapı)
+func _ahsap(c: Color, rough: float = 0.55) -> StandardMaterial3D:
+	var m := _mat(c.lerp(Color(0.5, 0.45, 0.4) * c.v, 0.35) * 1.75, rough)
+	m.albedo_texture = Katman.doku("ahsap")
+	m.normal_texture = Katman.doku("ahsap_n")
+	m.normal_scale = 0.5
 	return m
 
 
@@ -937,7 +1223,7 @@ func _build_classroom() -> void:
 	var floor_m := _mat(Color(0.45, 0.3, 0.18), 0.6)
 	var ceil_m := _mat(Color(0.9, 0.9, 0.86))
 	var board := _mat(Color(0.08, 0.22, 0.14), 0.95)
-	var wood := _mat(Color(0.6, 0.42, 0.24), 0.7)
+	var wood := _ahsap(Color(0.6, 0.42, 0.24), 0.5)
 	var metal := _mat(Color(0.3, 0.3, 0.32), 0.4)
 	var frame := _mat(Color(0.5, 0.35, 0.2))
 
@@ -947,7 +1233,10 @@ func _build_classroom() -> void:
 	_cbox(Vector3(10.4, 3.2, 0.2), Vector3(0, 1.6, -6.1), wall, true)
 	_cbox(Vector3(10.4, 3.2, 0.2), Vector3(0, 1.6, 6.1), wall, true)
 	_cbox(Vector3(0.2, 3.2, 12.4), Vector3(-5.1, 1.6, 0), wall, true)
-	_cbox(Vector3(0.2, 3.2, 12.4), Vector3(5.1, 1.6, 0), wall, true)
+	# doğu duvarı: kapı boşluklu
+	_cbox(Vector3(0.2, 3.2, 0.5), Vector3(5.1, 1.6, -5.97), wall, true)
+	_cbox(Vector3(0.2, 3.2, 10.86), Vector3(5.1, 1.6, 0.77), wall, true)
+	_cbox(Vector3(0.2, 0.95, 1.1), Vector3(5.1, 2.725, -5.2), wall, true)
 
 	# kara tahta
 	_cbox(Vector3(5.6, 1.9, 0.08), Vector3(0, 1.75, -5.96), frame, false)
@@ -987,7 +1276,7 @@ func _build_classroom() -> void:
 	_cbox(Vector3(1.7, 0.76, 0.05), Vector3(2.2, 0.4, -3.85), wood, false)
 
 	# öğrenci sıraları 3x3 (masa + ön panel + metal ayak + raf, sandalye + sırtlık)
-	var panel_m := _mat(Color(0.52, 0.36, 0.2), 0.75)
+	var panel_m := _ahsap(Color(0.52, 0.36, 0.2), 0.6)
 	var seat_m := _mat(Color(0.2, 0.32, 0.55), 0.6)
 	for row in 3:
 		for colm in 3:
@@ -1007,7 +1296,7 @@ func _build_classroom() -> void:
 				for cz2 in [-0.17, 0.17]:
 					_cbox(Vector3(0.025, 0.45, 0.025), Vector3(x + cx, 0.225, chz + cz2), metal, false)
 			# masaların üstünde unutulmuş şeyler
-			if (row + colm) % 2 == 0:
+			if (row + colm) % 2 == 0 and not (row == 1 and colm == 1):
 				_cbox(Vector3(0.21, 0.02, 0.3), Vector3(x - 0.25, 0.795, z + 0.02), _mat(Color(0.9, 0.88, 0.8)), false)
 			if (row * 3 + colm) % 3 == 1:
 				_cbox(Vector3(0.15, 0.01, 0.012), Vector3(x + 0.3, 0.79, z - 0.05), _mat(Color(0.95, 0.75, 0.1)), false)
@@ -1033,13 +1322,18 @@ func _build_classroom() -> void:
 			_cbox(Vector3(0.12, 0.5, 0.02), Vector3(-4.9, 0.55, wz - 0.52 + f * 0.15), rad_m, false)
 
 	# kapı (sağ duvar, önde) - öğretmenler buradan girer
-	var door_m := _mat(Color(0.45, 0.3, 0.18), 0.6)
-	_cbox(Vector3(0.06, 2.2, 1.0), Vector3(4.96, 1.1, -5.2), door_m, false)
+	var door_m := _ahsap(Color(0.45, 0.3, 0.18), 0.6)
+	sinif_kapi = Node3D.new()
+	sinif_kapi.position = CLASS_ORIGIN + Vector3(5.1, 0, -4.7)
+	add_child(sinif_kapi)
+	_dbox(sinif_kapi, Vector3(0.05, 2.2, 1.0), Vector3(0, 1.1, -0.5), door_m)
+	_dbox(sinif_kapi, Vector3(0.06, 0.4, 0.3), Vector3(0, 1.7, -0.5), glass)
+	for hz in [-0.05, 0.05]:
+		_dbox(sinif_kapi, Vector3(0.05, 0.04, 0.16), Vector3(hz, 1.05, -0.85), metal)
+	_build_koridor()
 	_cbox(Vector3(0.08, 2.3, 0.08), Vector3(4.95, 1.15, -5.74), wframe, false)
 	_cbox(Vector3(0.08, 2.3, 0.08), Vector3(4.95, 1.15, -4.66), wframe, false)
 	_cbox(Vector3(0.08, 0.08, 1.16), Vector3(4.95, 2.3, -5.2), wframe, false)
-	_cbox(Vector3(0.05, 0.04, 0.16), Vector3(4.9, 1.05, -4.85), metal, false)
-	_cbox(Vector3(0.03, 0.4, 0.3), Vector3(4.92, 1.7, -5.2), glass, false)
 
 	# tebeşir rafı, öğretmen sandalyesi, çöp kutusu
 	_cbox(Vector3(5.4, 0.04, 0.12), Vector3(0, 0.88, -5.84), frame, false)
@@ -1067,7 +1361,7 @@ func _build_classroom() -> void:
 		var px := -3.7 + (k % 4) * 0.45
 		var py := 1.35 + float(k / 4) * 0.5
 		_cbox(Vector3(0.3, 0.38, 0.01), Vector3(px, py, 5.94), _mat(Color(0.92, 0.9, 0.82).darkened(0.05 * k)), false)
-	var shelf_m := _mat(Color(0.4, 0.27, 0.15), 0.8)
+	var shelf_m := _ahsap(Color(0.4, 0.27, 0.15), 0.8)
 	_cbox(Vector3(1.4, 2.0, 0.4), Vector3(4.2, 1.0, 5.75), shelf_m, false)
 	for sy in [0.45, 0.95, 1.45]:
 		for b in 9:
@@ -1106,6 +1400,99 @@ func _build_classroom() -> void:
 	class_teacher_pos = CLASS_ORIGIN + Vector3(-1.2, 0.0, -4.6)
 	_build_class_story()
 
+
+
+## Okul koridoru: sınıf kapısından bahçe kapısına (PTU kaçışı)
+const KORIDOR_SON := 46.0
+var sinif_kapi: Node3D
+var _kor_isik: Array = []
+
+func _build_koridor() -> void:
+	var duvar := _yuzey(["siva", 2.4, "e9e4d0", 0.7, 0.0, 0.7, "7f9c86", 1.3])
+	var zemin := _yuzey(["linolyum", 2.4, "ffffff", 0.6, 0.35, 0.6])
+	var tavan := _yuzey(["tavan", 1.2, "ffffff", 0.6, 0.0, 0.8])
+	for m in [duvar, zemin, tavan]:
+		m.set_shader_parameter("kat_h", 50.0)
+		m.set_shader_parameter("duvar_h", 3.2)
+	var boy := KORIDOR_SON + 7.0
+	var zc := (KORIDOR_SON - 7.0) * 0.5
+	_cbox(Vector3(4.0, 0.4, boy), Vector3(7.2, -0.2, zc), zemin, true)
+	_cbox(Vector3(4.0, 0.2, boy), Vector3(7.2, 3.3, zc), tavan, true)
+	_cbox(Vector3(0.2, 3.2, boy), Vector3(9.3, 1.6, zc), duvar, true)
+	_cbox(Vector3(0.05, 3.2, KORIDOR_SON - 6.2), Vector3(5.18, 1.6, (KORIDOR_SON + 6.2) * 0.5), duvar, true)
+	_cbox(Vector3(0.04, 3.2, 10.86), Vector3(5.22, 1.6, 0.77), duvar, false)
+	_cbox(Vector3(4.2, 3.2, 0.2), Vector3(7.2, 1.6, -7.0), duvar, true)
+	_cbox(Vector3(4.2, 3.2, 0.2), Vector3(7.2, 1.6, KORIDOR_SON), duvar, true)
+	# bahçe kapısı: camdan gün ışığı sızar
+	var gun := StandardMaterial3D.new()
+	gun.albedo_color = Color(1, 1, 1)
+	gun.emission_enabled = true
+	gun.emission = Color(1.0, 0.96, 0.82)
+	gun.emission_energy_multiplier = 5.0
+	var kasa := _mat(Color(0.2, 0.3, 0.26), 0.4)
+	for sx in [-0.62, 0.62]:
+		_cbox(Vector3(1.0, 1.9, 0.04), Vector3(7.2 + sx, 1.15, KORIDOR_SON - 0.12), gun, false)
+		_cbox(Vector3(1.2, 0.1, 0.08), Vector3(7.2 + sx, 1.05, KORIDOR_SON - 0.16), kasa, false)
+		_cbox(Vector3(0.1, 2.3, 0.1), Vector3(7.2 + sx * 1.95, 1.15, KORIDOR_SON - 0.15), kasa, false)
+	_cbox(Vector3(0.12, 2.3, 0.1), Vector3(7.2, 1.15, KORIDOR_SON - 0.15), kasa, false)
+	_cbox(Vector3(2.6, 0.12, 0.1), Vector3(7.2, 2.3, KORIDOR_SON - 0.15), kasa, false)
+	var lb := Label3D.new()
+	lb.text = "BAHÇE"
+	lb.font = Yazi.baslik(3)
+	lb.font_size = 120
+	lb.pixel_size = 0.004
+	lb.outline_size = 0
+	lb.modulate = Color(0.3, 1.0, 0.45)
+	lb.position = CLASS_ORIGIN + Vector3(7.2, 2.68, KORIDOR_SON - 0.13)
+	lb.rotation.y = PI
+	add_child(lb)
+	var gl := OmniLight3D.new()
+	gl.light_color = Color(1.0, 0.95, 0.8)
+	gl.light_energy = 5.0
+	gl.omni_range = 14.0
+	gl.position = CLASS_ORIGIN + Vector3(7.2, 1.5, KORIDOR_SON - 1.6)
+	add_child(gl)
+	_kor_isik.append(gl)
+	# dolaplar, banklar, panolar: koşarken etrafından dolaşılır
+	var dm := _mat(Color(0.2, 0.36, 0.42), 0.4)
+	var bank := _ahsap(Color(0.5, 0.34, 0.2))
+	var koyu := _mat(Color(0.08, 0.08, 0.09), 0.5)
+	for i in 20:
+		var z := 8.0 + i * 1.8
+		if i % 5 != 4:
+			_cbox(Vector3(0.45, 1.9, 0.86), Vector3(5.45, 0.95, z), dm, true)
+			for y in [1.55, 1.63, 1.71]:
+				_cbox(Vector3(0.01, 0.02, 0.5), Vector3(5.68, y, z), koyu, false)
+			_cbox(Vector3(0.02, 0.12, 0.03), Vector3(5.69, 1.05, z + 0.3), koyu, false)
+	for q in [[8.7, 6.0], [6.6, 13.0], [8.3, 20.0], [6.7, 27.0], [8.5, 33.5], [6.9, 39.0]]:
+		_cbox(Vector3(0.5, 0.05, 1.7), Vector3(q[0], 0.46, q[1]), bank, true)
+		for dz in [-0.7, 0.7]:
+			_cbox(Vector3(0.44, 0.44, 0.05), Vector3(q[0], 0.22, q[1] + dz), koyu, false)
+	for z in [2.0, 16.0, 30.0]:
+		_cbox(Vector3(0.04, 1.1, 1.9), Vector3(9.18, 1.65, z), _mat(Color(0.55, 0.4, 0.25), 0.95), false)
+		for j in 5:
+			_cbox(Vector3(0.01, 0.34, 0.26), Vector3(9.15, 1.45 + (j % 2) * 0.42, z - 0.7 + j * 0.34), _mat(Color(0.92, 0.9, 0.82).darkened(j * 0.05), 0.95), false)
+	var pm := StandardMaterial3D.new()
+	pm.emission_enabled = true
+	pm.emission = Color(1, 0.97, 0.88)
+	pm.emission_energy_multiplier = 2.5
+	for i in 6:
+		var z := -4.0 + i * 8.0
+		_cbox(Vector3(0.5, 0.04, 1.3), Vector3(7.2, 3.17, z), pm, false)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1, 0.96, 0.85)
+		l.light_energy = 2.0
+		l.omni_range = 8.0
+		l.position = CLASS_ORIGIN + Vector3(7.2, 2.8, z)
+		add_child(l)
+		_kor_isik.append(l)
+	set_kapi_isik(false)
+
+
+## Koridor ışıkları yalnızca kaçışta yanar (performans)
+func set_kapi_isik(on: bool) -> void:
+	for l in _kor_isik:
+		l.visible = on
 
 
 func _gbox(size: Vector3, pos: Vector3, mat: Material) -> void:
@@ -1214,242 +1601,69 @@ func _build_garden() -> void:
 
 # ---------------------------------------------------------------- katman temaları
 
-func _add_pillars() -> void:
-	# Açık depo alanlarında köşelere beton kolonlar
-	for x in range(1, grid):
-		for y in range(1, grid):
-			if rng.randf() < 0.45:
-				_add_wall(Vector3(x * CELL, wall_h * 0.5, y * CELL), Vector3(0.7, wall_h, 0.7))
-
-
 func _theme(t: int) -> Dictionary:
 	match t:
 		2:
 			return {
-				"name": "Beton Depo", "wall": CONCRETE_WALL, "floor": CONCRETE_FLOOR, "ceil": CONCRETE_CEIL,
-				"light": Color(0.85, 0.92, 1.0), "light_energy": 1.4, "panel": Color(0.85, 0.92, 1.0),
+				"name": "Beton Depo", "light": Color(0.85, 0.92, 1.0), "light_energy": 1.4, "panel": Color(0.85, 0.92, 1.0),
 				"ambient": Color(0.7, 0.75, 0.82), "fog": Color(0.3, 0.32, 0.35), "fog_d": 0.035,
 				"bg": Color(0.03, 0.035, 0.04), "open": 0.72, "wall_h": 4.0, "pillars": true,
 			}
 		3:
 			return {
-				"name": "Boru Koridorları", "wall": PIPE_WALL, "floor": PIPE_FLOOR, "ceil": PIPE_CEIL,
-				"light": Color(1.0, 0.62, 0.3), "light_energy": 1.3, "panel": Color(1.0, 0.6, 0.3),
+				"name": "Boru Koridorları", "light": Color(1.0, 0.62, 0.3), "light_energy": 1.3, "panel": Color(1.0, 0.6, 0.3),
 				"ambient": Color(0.9, 0.55, 0.3), "fog": Color(0.3, 0.17, 0.08), "fog_d": 0.04,
 				"bg": Color(0.04, 0.02, 0.01), "open": 0.12, "wall_h": 2.7, "pillars": false,
 			}
 		4:
 			return {
-				"name": "Terk Edilmiş Ofis", "wall": OFFICE_WALL, "floor": OFFICE_FLOOR, "ceil": CEIL_FRAG,
-				"light": Color(0.88, 1.0, 0.9), "light_energy": 1.2, "panel": Color(0.9, 1.0, 0.92),
+				"name": "Terk Edilmiş Ofis", "light": Color(0.88, 1.0, 0.9), "light_energy": 1.2, "panel": Color(0.9, 1.0, 0.92),
 				"ambient": Color(0.75, 0.85, 0.8), "fog": Color(0.25, 0.3, 0.28), "fog_d": 0.035,
 				"bg": Color(0.02, 0.03, 0.03), "open": 0.45, "wall_h": 3.0, "pillars": false,
 			}
 		5:
 			return {
-				"name": "Kırmızı Koridorlar", "wall": RED_WALL, "floor": RED_FLOOR, "ceil": RED_CEIL,
-				"light": Color(1.0, 0.25, 0.2), "light_energy": 1.5, "panel": Color(1.0, 0.3, 0.25),
+				"name": "Kırmızı Koridorlar", "light": Color(1.0, 0.25, 0.2), "light_energy": 1.5, "panel": Color(1.0, 0.3, 0.25),
 				"ambient": Color(0.9, 0.2, 0.15), "fog": Color(0.25, 0.03, 0.02), "fog_d": 0.04,
 				"bg": Color(0.04, 0.0, 0.0), "open": 0.3, "wall_h": 3.2, "pillars": false,
 			}
 		6:
 			return {
-				"name": "Havuz Odaları", "wall": POOL_WALL, "floor": POOL_FLOOR, "ceil": POOL_CEIL,
-				"light": Color(0.8, 0.95, 1.0), "light_energy": 1.3, "panel": Color(0.85, 0.97, 1.0),
+				"name": "Havuz Odaları", "light": Color(0.8, 0.95, 1.0), "light_energy": 1.3, "panel": Color(0.85, 0.97, 1.0),
 				"ambient": Color(0.7, 0.85, 0.95), "fog": Color(0.25, 0.35, 0.4), "fog_d": 0.03,
 				"bg": Color(0.02, 0.03, 0.04), "open": 0.5, "wall_h": 3.5, "pillars": false,
 			}
 		7:
 			return {
-				"name": "Karanlık Otopark", "wall": PARK_WALL, "floor": PARK_FLOOR, "ceil": CONCRETE_CEIL,
-				"light": Color(1.0, 0.72, 0.38), "light_energy": 1.3, "panel": Color(1.0, 0.75, 0.4),
+				"name": "Karanlık Otopark", "light": Color(1.0, 0.72, 0.38), "light_energy": 1.3, "panel": Color(1.0, 0.75, 0.4),
 				"ambient": Color(0.8, 0.6, 0.4), "fog": Color(0.15, 0.12, 0.08), "fog_d": 0.04,
 				"bg": Color(0.02, 0.015, 0.01), "open": 0.8, "wall_h": 3.2, "pillars": true,
 			}
 		8:
 			return {
-				"name": "Terk Edilmiş Hastane", "wall": HOSP_WALL, "floor": HOSP_FLOOR, "ceil": CEIL_FRAG,
-				"light": Color(0.85, 1.0, 0.88), "light_energy": 1.2, "panel": Color(0.85, 1.0, 0.9),
+				"name": "Terk Edilmiş Hastane", "light": Color(0.85, 1.0, 0.88), "light_energy": 1.2, "panel": Color(0.85, 1.0, 0.9),
 				"ambient": Color(0.7, 0.9, 0.75), "fog": Color(0.18, 0.24, 0.2), "fog_d": 0.04,
 				"bg": Color(0.01, 0.02, 0.015), "open": 0.35, "wall_h": 3.0, "pillars": false,
 			}
 		9:
 			return {
-				"name": "Karanlık Boşluk", "wall": VOID_WALL, "floor": VOID_FLOOR, "ceil": VOID_CEIL,
-				"light": Color(0.8, 0.82, 0.9), "light_energy": 0.9, "panel": Color(0.75, 0.78, 0.9),
+				"name": "Karanlık Boşluk", "light": Color(0.8, 0.82, 0.9), "light_energy": 0.9, "panel": Color(0.75, 0.78, 0.9),
 				"ambient": Color(0.5, 0.5, 0.6), "fog": Color(0.02, 0.02, 0.03), "fog_d": 0.055,
 				"bg": Color(0.0, 0.0, 0.0), "open": 0.3, "wall_h": 3.4, "pillars": false,
 			}
 		10:
 			return {
-				"name": "Sonsuz Koridor", "wall": WALL_FRAG, "floor": FLOOR_FRAG, "ceil": CEIL_FRAG,
-				"light": Color(1.0, 0.95, 0.8), "light_energy": 1.3, "panel": Color(1.0, 0.97, 0.85),
+				"name": "Sonsuz Koridor", "light": Color(1.0, 0.95, 0.8), "light_energy": 1.3, "panel": Color(1.0, 0.97, 0.85),
 				"ambient": Color(0.95, 0.88, 0.6), "fog": Color(0.45, 0.4, 0.25), "fog_d": 0.02,
 				"bg": Color(0.05, 0.045, 0.025), "open": 0.0, "wall_h": 3.0, "pillars": false,
 				"corridor": true,
 			}
 		_:
 			return {
-				"name": "Sarı Odalar", "wall": WALL_FRAG, "floor": FLOOR_FRAG, "ceil": CEIL_FRAG,
-				"light": Color(1.0, 0.93, 0.72), "light_energy": 1.15, "panel": Color(1.0, 0.96, 0.82),
+				"name": "Sarı Odalar", "light": Color(1.0, 0.93, 0.72), "light_energy": 1.15, "panel": Color(1.0, 0.96, 0.82),
 				"ambient": Color(0.95, 0.86, 0.55), "fog": Color(0.5, 0.45, 0.27), "fog_d": 0.03,
 				"bg": Color(0.06, 0.055, 0.03), "open": 0.38, "wall_h": 3.0, "pillars": false,
 			}
-
-
-const WALL_UV := """
-	vec2 uv;
-	if (abs(wnorm.x) > 0.5) { uv = wpos.zy; } else if (abs(wnorm.z) > 0.5) { uv = wpos.xy; } else { uv = wpos.xz; }
-"""
-
-const CONCRETE_WALL := "void fragment() {" + WALL_UV + """
-	float n = fbm(uv * 3.0);
-	float big = fbm(uv * 0.4 + 5.0);
-	vec3 col = vec3(0.55, 0.55, 0.53) * (0.8 + n * 0.3);
-	float seam = step(0.97, fract(uv.y / 1.2)) + step(0.985, fract(uv.x / 2.4));
-	col *= 1.0 - 0.25 * clamp(seam, 0.0, 1.0);
-	col *= mix(0.7, 1.0, smoothstep(0.3, 0.6, big));
-	col *= mix(0.75, 1.0, smoothstep(0.0, 0.5, wpos.y));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 10.0, 2.5); }
-	ROUGHNESS = 0.95;
-}
-"""
-
-const CONCRETE_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	float n = fbm(uv * 4.0);
-	float wet = fbm(uv * 0.25 + 11.0);
-	vec3 col = vec3(0.42, 0.42, 0.41) * (0.8 + n * 0.35);
-	float crack = 1.0 - smoothstep(0.0, 0.02, abs(fbm(uv * 1.5 + 3.0) - 0.5));
-	col *= 1.0 - crack * 0.5;
-	float w = smoothstep(0.55, 0.62, wet);
-	col *= mix(1.0, 0.6, w);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 12.0, 2.0); }
-	ROUGHNESS = mix(0.9, 0.15, w);
-}
-"""
-
-const CONCRETE_CEIL := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.38, 0.38, 0.37) * (0.8 + fbm(uv * 2.0) * 0.3);
-	float beam = step(0.92, fract(uv.x / 8.0));
-	col *= 1.0 - beam * 0.4;
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 8.0, 2.0); }
-	ROUGHNESS = 1.0;
-}
-"""
-
-const PIPE_WALL := "void fragment() {" + WALL_UV + """
-	vec3 base = vec3(0.30, 0.27, 0.24);
-	float panel = step(0.96, fract(uv.x / 1.5));
-	float rust = smoothstep(0.45, 0.7, fbm(uv * 1.3 + 2.0));
-	vec3 col = mix(base, vec3(0.45, 0.22, 0.10), rust * 0.8);
-	col *= 0.85 + 0.15 * fbm(uv * 8.0);
-	col *= 1.0 - panel * 0.5;
-	float p1 = 1.0 - smoothstep(0.0, 0.09, abs(wpos.y - 2.2));
-	float p2 = 1.0 - smoothstep(0.0, 0.06, abs(wpos.y - 1.85));
-	float p3 = 1.0 - smoothstep(0.0, 0.05, abs(wpos.y - 0.35));
-	vec3 pipe = vec3(0.5, 0.48, 0.45);
-	if (abs(wnorm.y) < 0.5) {
-		col = mix(col, pipe * (0.7 + 0.3 * p1), p1);
-		col = mix(col, vec3(0.55, 0.3, 0.15) * (0.7 + 0.3 * p2), p2);
-		col = mix(col, pipe * 0.8, p3);
-	}
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 20.0, 1.5); }
-	METALLIC = 0.5;
-	ROUGHNESS = 0.6;
-}
-"""
-
-const PIPE_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec2 g = abs(fract(uv * 4.0) - 0.5);
-	float grid_l = step(0.4, max(g.x, g.y));
-	vec3 col = mix(vec3(0.08, 0.075, 0.07), vec3(0.32, 0.3, 0.28), grid_l);
-	col *= 0.8 + 0.3 * fbm(uv * 3.0);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 16.0, 1.5); }
-	METALLIC = 0.7;
-	ROUGHNESS = 0.5;
-}
-"""
-
-const PIPE_CEIL := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.12, 0.11, 0.1) * (0.8 + 0.4 * fbm(uv * 2.0));
-	float pipe = 1.0 - smoothstep(0.0, 0.12, abs(fract(uv.x / 1.3) - 0.5));
-	col = mix(col, vec3(0.35, 0.33, 0.3), pipe * 0.8);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 10.0, 1.5); }
-	METALLIC = 0.4;
-	ROUGHNESS = 0.7;
-}
-"""
-
-const OFFICE_WALL := "void fragment() {" + WALL_UV + """
-	vec3 upper = vec3(0.78, 0.80, 0.78);
-	vec3 lower = vec3(0.42, 0.48, 0.52);
-	vec3 col = mix(lower, upper, step(1.0, wpos.y));
-	float trim = 1.0 - smoothstep(0.0, 0.03, abs(wpos.y - 1.0));
-	col = mix(col, vec3(0.3, 0.3, 0.32), trim);
-	col *= mix(0.75, 1.0, smoothstep(0.3, 0.6, fbm(uv * 0.5 + 4.0)));
-	col *= 0.94 + 0.06 * fbm(uv * 10.0);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 25.0, 0.8); }
-	ROUGHNESS = 0.8;
-}
-"""
-
-const OFFICE_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.34, 0.36, 0.38);
-	col *= mix(0.75, 1.0, smoothstep(0.3, 0.6, fbm(uv * 0.3 + 9.0)));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 8.0, 0.3); }
-	ROUGHNESS = 0.7;
-}
-"""
-
-const RED_WALL := "void fragment() {" + WALL_UV + """
-	vec3 col = vec3(0.42, 0.06, 0.05);
-	col *= mix(0.7, 1.0, smoothstep(0.3, 0.65, fbm(uv * 0.5 + 3.0)));
-	col *= mix(0.6, 1.0, smoothstep(0.0, 0.8, wpos.y));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 12.0, 0.5); }
-	ROUGHNESS = 0.75;
-}
-"""
-
-const RED_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.12, 0.03, 0.03) * (0.8 + 0.4 * fbm(uv * 6.0));
-	float stain = smoothstep(0.55, 0.6, fbm(uv * 0.4 + 1.0));
-	col = mix(col, vec3(0.2, 0.01, 0.01), stain);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 40.0, 2.0); }
-	ROUGHNESS = mix(1.0, 0.2, stain);
-}
-"""
-
-const RED_CEIL := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.18, 0.08, 0.07) * (0.8 + 0.3 * fbm(uv * 3.0));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 10.0, 1.5); }
-	ROUGHNESS = 1.0;
-}
-"""
 
 
 # ---------------------------------------------------------------- görev modu
@@ -1521,7 +1735,7 @@ func _build_mission(count: int) -> void:
 	var bd := -1
 	for k in from_exit:
 		var cell: Vector2i = k
-		if used.has(cell) or _wall_side(cell) == Vector2i.ZERO:
+		if used.has(cell) or cell == guvenli or gecersiz.has(cell) or _wall_side(cell) == Vector2i.ZERO:
 			continue
 		var score := int(from_exit[k]) + rng.randi_range(0, 4)
 		if score > bd and int(from_start.get(cell, 0)) >= 3:
@@ -1536,6 +1750,8 @@ func _build_mission(count: int) -> void:
 	box.rotation.y = atan2(inward.x, inward.z)
 	add_child(box)
 	fuse_box_pos = box.position + inward * 0.6
+	fuse_box = box
+	dolu[best] = true
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.4, 0.42, 0.45)
 	metal.metallic = 0.8
@@ -1594,7 +1810,7 @@ func set_power_on() -> void:
 func set_exit_unlocked(on: bool) -> void:
 	exit_unlocked = on
 	if _exit_sign != null:
-		_exit_sign.text = "EXIT" if on else "KİLİTLİ"
+		_exit_sign.text = "ÇIKIŞ" if on else "KİLİTLİ"
 		_exit_sign.modulate = Color(0.25, 1.0, 0.35) if on else Color(1.0, 0.2, 0.15)
 	if _exit_light != null:
 		_exit_light.light_color = Color(0.3, 1.0, 0.4) if on else Color(1.0, 0.2, 0.1)
@@ -1603,19 +1819,20 @@ func set_exit_unlocked(on: bool) -> void:
 # ---------------------------------------------------------------- doğma noktaları
 
 func is_edge(c: Vector2i) -> bool:
-	return c.x == 0 or c.y == 0 or c.x == grid - 1 or c.y == grid - 1
+	return c.x % grid == 0 or c.y == 0 or c.x % grid == grid - 1 or c.y == grid - 1
 
 
 func fx_random_edge_cell() -> Vector2i:
 	var side := fx_rng.randi_range(0, 3)
 	var v := fx_rng.randi_range(0, grid - 1)
+	var kk := fx_rng.randi_range(0, kat - 1) * grid
 	if side == 0:
-		return Vector2i(0, v)
+		return Vector2i(kk, v)
 	elif side == 1:
-		return Vector2i(grid - 1, v)
+		return Vector2i(kk + grid - 1, v)
 	elif side == 2:
-		return Vector2i(v, 0)
-	return Vector2i(v, grid - 1)
+		return Vector2i(kk + v, 0)
+	return Vector2i(kk + v, grid - 1)
 
 
 ## Oyunculara yol olarak uzak bir doğma hücresi; çoğu zaman haritanın kenarlarından.
@@ -1625,9 +1842,11 @@ func spawn_cell(targets: Array, min_steps: int) -> Vector2i:
 		dists.append(bfs_dist(world_to_cell(t)))
 	var edge_c: Array[Vector2i] = []
 	var any_c: Array[Vector2i] = []
-	for x in grid:
+	for x in genislik():
 		for y in grid:
 			var c := Vector2i(x, y)
+			if gecersiz.has(c) or c == guvenli:
+				continue
 			var md := 1000000
 			for d in dists:
 				md = mini(md, int(d.get(c, 1000000)))
@@ -1645,178 +1864,14 @@ func spawn_cell(targets: Array, min_steps: int) -> Vector2i:
 
 # ---------------------------------------------------------------- katman 6-10 dokuları
 
-const POOL_WALL := "void fragment() {" + WALL_UV + """
-	vec2 g = abs(fract(uv / 0.25) - 0.5);
-	float grout = step(0.45, max(g.x, g.y));
-	vec3 col = mix(vec3(0.86, 0.91, 0.93), vec3(0.5, 0.57, 0.6), grout);
-	col *= 0.95 + 0.08 * hash(floor(uv / 0.25));
-	col *= mix(0.78, 1.0, smoothstep(0.3, 0.6, fbm(uv * 0.5 + 2.0)));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 30.0, 0.8); }
-	ROUGHNESS = mix(0.12, 0.7, grout);
-}
-"""
-
-const POOL_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec2 g = abs(fract(uv / 0.3) - 0.5);
-	float grout = step(0.45, max(g.x, g.y));
-	vec3 col = mix(vec3(0.8, 0.86, 0.88), vec3(0.45, 0.52, 0.55), grout);
-	float w = smoothstep(0.5, 0.56, fbm(uv * 0.3 + 4.0));
-	col = mix(col, vec3(0.3, 0.55, 0.65), w * 0.55);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 25.0, 0.6); }
-	ROUGHNESS = mix(0.3, 0.02, w);
-}
-"""
-
-const POOL_CEIL := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec2 g = abs(fract(uv / 0.5) - 0.5);
-	float grout = step(0.46, max(g.x, g.y));
-	vec3 col = mix(vec3(0.82, 0.86, 0.88), vec3(0.5, 0.55, 0.58), grout);
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 20.0, 0.6); }
-	ROUGHNESS = 0.4;
-}
-"""
-
-const PARK_WALL := "void fragment() {" + WALL_UV + """
-	vec3 col = vec3(0.4, 0.4, 0.39) * (0.8 + 0.3 * fbm(uv * 3.0));
-	float band = step(wpos.y, 0.9) * step(0.5, wpos.y);
-	float stripe = step(0.5, fract((uv.x + wpos.y) * 2.0));
-	col = mix(col, mix(vec3(0.08, 0.08, 0.08), vec3(0.85, 0.65, 0.1), stripe), band);
-	col *= mix(0.7, 1.0, smoothstep(0.3, 0.6, fbm(uv * 0.4 + 7.0)));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 10.0, 2.0); }
-	ROUGHNESS = 0.9;
-}
-"""
-
-const PARK_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.16, 0.16, 0.16) * (0.8 + 0.4 * fbm(uv * 8.0));
-	float line = 1.0 - smoothstep(0.0, 0.06, abs(fract(uv.x / 2.6) - 0.5));
-	col = mix(col, vec3(0.75, 0.6, 0.12), line * 0.8);
-	float oil = smoothstep(0.58, 0.62, fbm(uv * 0.5 + 3.0));
-	col *= 1.0 - oil * 0.5;
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 35.0, 2.0); }
-	ROUGHNESS = mix(0.85, 0.2, oil);
-}
-"""
-
-const HOSP_WALL := "void fragment() {" + WALL_UV + """
-	vec2 g = abs(fract(uv / 0.2) - 0.5);
-	float grout = step(0.44, max(g.x, g.y));
-	vec3 tiles = mix(vec3(0.55, 0.7, 0.6), vec3(0.35, 0.42, 0.38), grout);
-	vec3 paint = vec3(0.8, 0.82, 0.78);
-	vec3 col = mix(tiles, paint, step(1.3, wpos.y));
-	float dirt = fbm(uv * 0.7 + 1.0);
-	col *= mix(0.65, 1.0, smoothstep(0.3, 0.6, dirt));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 24.0, 1.0); }
-	ROUGHNESS = 0.6;
-}
-"""
-
-const HOSP_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec2 cell = floor(uv / 0.5);
-	float checker = mod(cell.x + cell.y, 2.0);
-	vec3 col = mix(vec3(0.72, 0.74, 0.7), vec3(0.3, 0.36, 0.34), checker);
-	col *= mix(0.7, 1.0, smoothstep(0.3, 0.6, fbm(uv * 0.6 + 6.0)));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 30.0, 0.8); }
-	ROUGHNESS = 0.35;
-}
-"""
-
-const WOOD_WALL := "void fragment() {" + WALL_UV + """
-	float plank = floor(uv.x / 0.18);
-	float ph = hash(vec2(plank, 3.0));
-	float grain = fbm(vec2(uv.x * 40.0, uv.y * 2.0) + ph * 10.0);
-	vec3 col = vec3(0.36, 0.22, 0.12) * (0.7 + 0.4 * ph) * (0.8 + 0.35 * grain);
-	float gap = step(0.94, fract(uv.x / 0.18));
-	col *= 1.0 - gap * 0.6;
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 18.0, 1.2); }
-	ROUGHNESS = 0.75;
-}
-"""
-
-const WOOD_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	float board = floor(uv.x / 0.22);
-	float bh = hash(vec2(board, 7.0));
-	float grain = fbm(vec2(uv.x * 35.0, uv.y * 1.5) + bh * 9.0);
-	vec3 col = vec3(0.3, 0.19, 0.1) * (0.7 + 0.4 * bh) * (0.8 + 0.35 * grain);
-	float gap = step(0.95, fract(uv.x / 0.22)) + step(0.985, fract(uv.y / 1.8 + bh));
-	col *= 1.0 - clamp(gap, 0.0, 1.0) * 0.6;
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 20.0, 1.0); }
-	ROUGHNESS = 0.7;
-}
-"""
-
-const WOOD_CEIL := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.14, 0.09, 0.05) * (0.8 + 0.3 * fbm(uv * 3.0));
-	float beam = step(0.85, fract(uv.x / 1.2));
-	col *= 1.0 - beam * 0.5;
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 12.0, 1.5); }
-	ROUGHNESS = 0.9;
-}
-"""
-
-const VOID_WALL := "void fragment() {" + WALL_UV + """
-	vec3 col = vec3(0.025, 0.025, 0.03) * (0.8 + 0.4 * fbm(uv * 2.0));
-	vec2 g = abs(fract(uv / 1.0) - 0.5);
-	float lines = step(0.49, max(g.x, g.y));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 14.0, 0.6); }
-	EMISSION = vec3(0.12, 0.13, 0.18) * lines * (0.5 + 0.5 * sin(TIME * 0.7 + uv.x));
-	ROUGHNESS = 0.2;
-	METALLIC = 0.3;
-}
-"""
-
-const VOID_FLOOR := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.02, 0.02, 0.025) * (0.8 + 0.4 * fbm(uv * 3.0));
-	ALBEDO = col;
-	if (quality >= 2) { NORMAL_MAP = bump_nm(uv, 16.0, 0.6); }
-	ROUGHNESS = 0.08;
-	METALLIC = 0.4;
-}
-"""
-
-const VOID_CEIL := """
-void fragment() {
-	vec2 uv = wpos.xz;
-	vec3 col = vec3(0.015, 0.015, 0.02);
-	ALBEDO = col;
-	ROUGHNESS = 1.0;
-}
-"""
-
-
 # ---------------------------------------------------------------- saklanma yerleri (masa altı)
 
 ## Çok nadir, güzel masalar: hücrelerin köşelerine konur (canavarın yolu
 ## hücre ortalarından geçtiği için masanın altına hiç girmez).
 func _place_hides() -> void:
-	var count := maxi(2, grid * grid / 150)
-	var wood := _mat(Color(0.5, 0.34, 0.2), 0.45)
-	var dark_wood := _mat(Color(0.32, 0.21, 0.12), 0.6)
+	var count := maxi(2, grid * genislik() / 110)
+	var wood := _ahsap(Color(0.5, 0.34, 0.2), 0.45)
+	var dark_wood := _ahsap(Color(0.32, 0.21, 0.12), 0.6)
 	var metal := _mat(Color(0.2, 0.2, 0.22), 0.35)
 	metal.metallic = 0.8
 	var paper := _mat(Color(0.92, 0.9, 0.84), 0.9)
@@ -1839,6 +1894,7 @@ func _place_hides() -> void:
 		if c == start_cell or c == exit_cell or used.has(c):
 			continue
 		used[c] = true
+		dolu[c] = true
 		var rot90 := rng.randf() < 0.5
 		var hx := 0.62 if not rot90 else 0.42
 		var hz := 0.42 if not rot90 else 0.62
@@ -1897,7 +1953,7 @@ func blocked_for_chaser(p: Vector3) -> bool:
 func _near_hide(p: Vector3, margin: float) -> bool:
 	for h in hides:
 		var c: Vector3 = h[0]
-		if absf(p.x - c.x) < float(h[1]) + margin and absf(p.z - c.z) < float(h[2]) + margin:
+		if absf(p.y - c.y) < 1.8 and absf(p.x - c.x) < float(h[1]) + margin and absf(p.z - c.z) < float(h[2]) + margin:
 			return true
 	return false
 
@@ -1965,11 +2021,11 @@ func _dcyl(parent: Node3D, r: float, h: float, pos: Vector3, mat: Material, rot:
 ## Önceki insanlardan kalan eşyalar: duvar notları, çentikler, kamp yerleri,
 ## çantalar, uyku tulumları, boş şişeler, kağıtlar, devrilmiş sandalyeler, koliler.
 func _place_decor() -> void:
-	var count := maxi(6, grid * grid / 12)
+	var count := maxi(6, grid * genislik() / 7)
 	var exit_cell := world_to_cell(exit_pos)
 	for k in count:
 		var c := random_cell()
-		if c == exit_cell:
+		if c == exit_cell or dolu.has(c):
 			continue
 		var side := _wall_side(c)
 		if side == Vector2i.ZERO:
@@ -2027,6 +2083,7 @@ func _decor_note(spot: Node3D) -> void:
 	_dbox(spot, Vector3(0.42, 0.32, 0.005), Vector3(0, h, 0.01), paper, Vector3(0, 0, tilt))
 	var lbl := Label3D.new()
 	lbl.text = NOTES[rng.randi_range(0, NOTES.size() - 1)]
+	lbl.font = Yazi.el()
 	lbl.font_size = 30
 	lbl.pixel_size = 0.0045
 	lbl.modulate = Color(0.12, 0.1, 0.1)
@@ -2262,7 +2319,7 @@ func _place_story_page(idx: int) -> void:
 	for k in dist:
 		var d := int(dist[k])
 		var c: Vector2i = k
-		if c == exit_cell or c == start_cell:
+		if c == exit_cell or c == start_cell or c == guvenli or gecersiz.has(c):
 			continue
 		if d >= int(maxd * 0.35) and d <= int(maxd * 0.8):
 			cands.append(c)
@@ -2516,7 +2573,10 @@ func _decor_extinguisher(spot: Node3D) -> void:
 	_box(spot, Vector3(0.2, 0.03, 0.12), mi.position + Vector3(0, -0.27, 0), _mat(Color(0.25, 0.25, 0.25)))
 	var sign_l := Label3D.new()
 	sign_l.text = "YANGIN\nTÜPÜ"
-	sign_l.font_size = 28
+	sign_l.font_size = 44
+	sign_l.font = Yazi.baslik()
+	sign_l.outline_size = 0
+	sign_l.shaded = true
 	sign_l.pixel_size = 0.004
 	sign_l.modulate = Color(0.95, 0.2, 0.15)
 	sign_l.position = mi.position + Vector3(0, 0.45, -0.07)

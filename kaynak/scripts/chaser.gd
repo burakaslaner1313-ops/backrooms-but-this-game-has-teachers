@@ -34,6 +34,11 @@ var _anim: AnimationPlayer
 var _anim_walk := ""
 var _anim_idle := ""
 var _base_scale := 1.0
+var sasir := 0.0             # el sallayınca bir an donakalır
+var _ses_t := 3.0
+var _adim_t := 0.0
+var _yokla := 0.0            # saklanılan yerin yakınını koklar
+var _yokladi := 0.0
 
 
 func _ready() -> void:
@@ -46,6 +51,11 @@ func _ready() -> void:
 		_head = d["head"]
 		_arms = d["arms"]
 		_legs = d["legs"]
+		_anim = FX.find_anim_player(r)
+		if _anim != null:
+			_anim_walk = FX.pick_anim(_anim, ["walk"])
+			_anim_idle = FX.pick_anim(_anim, ["idle"])
+			FX.pick_anim(_anim, ["kos"])
 	elif custom_model != null:
 		_build_custom()
 		if world != null:
@@ -59,7 +69,7 @@ func _ready() -> void:
 	if aura:
 		var dark := OmniLight3D.new()
 		dark.light_negative = true
-		dark.light_energy = 0.5 if custom_model != null else 2.0   # yaratığın yüzü seçilsin
+		dark.light_energy = 0.15 if custom_model != null else 2.0   # yaratığın yüzü seçilsin
 		dark.omni_range = 4.5
 		dark.position.y = 1.6
 		add_child(dark)
@@ -229,6 +239,24 @@ func spawn_at(pos: Vector3) -> void:
 	visible = true
 
 
+## Sınıftaki hoca: hareketi sinif.gd yönetir, burada yalnızca canlandırma var
+func elle_anim(hiz: float) -> void:
+	var delta := get_process_delta_time()
+	if _anim != null:
+		var want := _anim_walk if hiz > 0.1 else _anim_idle
+		if hiz > 3.5 and _anim.has_animation("kos"):
+			want = "kos"
+		if want != "" and _anim.current_animation != want:
+			_anim.play(want, 0.25)
+		return
+	_walk += delta * clampf(hiz, 0.0, 7.0) * 2.2
+	var amt := clampf(hiz / 3.0, 0.0, 1.0)
+	for k in _legs.size():
+		_legs[k].rotation.x = sin(_walk) * 0.55 * amt * (1.0 if k == 0 else -1.0)
+	for k in _arms.size():
+		_arms[k].rotation.x = sin(_walk) * 0.4 * amt * (-1.0 if k == 0 else 1.0)
+
+
 func set_active_net(on: bool) -> void:
 	if on and not active:
 		global_position = net_pos
@@ -243,7 +271,11 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	if game.is_host():
-		_think(delta)
+		if sasir > 0.0:
+			sasir -= delta
+		else:
+			_think(delta)
+		global_position.y = move_toward(global_position.y, world.zemin_y(global_position), delta * 6.0)
 	else:
 		if global_position.distance_to(net_pos) > 6.0:
 			global_position = net_pos
@@ -267,10 +299,26 @@ func _process(delta: float) -> void:
 	var spd := mv.length() / maxf(delta, 0.0001)
 	if _anim != null:
 		var want := _anim_walk if spd > 0.3 else _anim_idle
+		if teacher_kind >= 0 and spd > 3.0 and _anim.has_animation("kos"):
+			want = "kos"
 		if want != "" and _anim.current_animation != want:
-			_anim.play(want)
+			_anim.play(want, 0.2)
 		if want == _anim_walk and want != "":
 			_anim.speed_scale = clampf(spd / 2.5, 0.6, 2.2)
+	if game.audio != null and game.player != null:
+		var ud: float = world.mesafe(global_position, game.player.global_position)
+		_ses_t -= delta
+		if _ses_t <= 0.0:
+			_ses_t = randf_range(2.6, 5.0) if chasing else randf_range(6.0, 14.0)
+			if ud < 30.0:
+				var ad := ("hirilti" if randf() < 0.65 else "takirti") if teacher_kind < 0 else ("duduk" if teacher_kind == 3 else "")
+				if ad != "":
+					game.audio.cal3d(ad, global_position + Vector3(0, 1.8, 0), world, 2.0 if chasing else -4.0)
+		_adim_t += mv.length()
+		if _adim_t > 1.15:
+			_adim_t = 0.0
+			if ud < 24.0:
+				game.audio.cal3d("adim_%s%d" % [game.audio.zemin if teacher_kind < 0 else "ahsap", randi() % 3], global_position, world, 0.0 if chasing else -7.0, 0.72 if teacher_kind < 0 else 1.0)
 	_walk += delta * clampf(spd, 0.0, 6.0) * 2.2
 	var amt := clampf(spd / 3.0, 0.0, 1.0)
 	if custom_model != null and _anim == null:
@@ -316,7 +364,7 @@ func _can_see(target, d: float) -> bool:
 func hear(pos: Vector3, radius: float) -> void:
 	if not active or chasing or _avoid_t > 0.0:
 		return
-	if Vector2(pos.x - global_position.x, pos.z - global_position.z).length() <= radius:
+	if radius > 900.0 or world.mesafe(pos, global_position) <= radius:
 		_heard = true
 		_heard_pos = pos
 		_path.clear()
@@ -326,10 +374,21 @@ func _think(delta: float) -> void:
 	var targets: Array = game.alive_targets()
 	# Yakında masanın altına saklanan biri varsa oradan uzaklaş
 	_avoid_t = maxf(_avoid_t - delta, 0.0)
+	_yokla = maxf(_yokla - delta, 0.0)
+	_yokladi = maxf(_yokladi - delta, 0.0)
 	for t in targets:
 		if t.hidden and _avoid_t <= 0.0:
 			var hp: Vector3 = t.global_position
-			if Vector2(hp.x - global_position.x, hp.z - global_position.z).length() < 12.0:
+			var hd: float = world.mesafe(hp, global_position)
+			if teacher_kind < 0 and hd < 14.0 and _yokladi <= 0.0 and world.world_to_cell(hp) != world.guvenli:
+				# yaratık saklandığın yerin yakınına gelip dinler, sonra gider
+				_yokla = 7.0
+				_yokladi = 22.0
+				_path = world.bfs_path(world.world_to_cell(global_position), world.world_to_cell(hp))
+			if _yokla > 0.0:
+				chasing = false
+				break
+			if hd < 12.0:
 				_avoid_t = 10.0
 				_heard = false
 				chasing = false
@@ -342,7 +401,7 @@ func _think(delta: float) -> void:
 		if t.hidden:
 			continue   # saklanan oyuncu hedef alınmaz
 		var tp: Vector3 = t.global_position
-		var d := Vector2(tp.x - global_position.x, tp.z - global_position.z).length()
+		var d: float = world.mesafe(tp, global_position)
 		if d < td:
 			td = d
 			target = t
@@ -392,6 +451,8 @@ func _think(delta: float) -> void:
 				_heard = false
 			else:
 				_path = world.bfs_path(my_cell, hc)
+	elif _path.is_empty() and _yokla > 0.0:
+		return   # olduğu yerde dinliyor
 	elif _path.is_empty():
 		var goal: Vector2i = world.fx_random_cell()
 		if randf() < 0.25:

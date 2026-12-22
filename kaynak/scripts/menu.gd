@@ -7,6 +7,8 @@ const TEXT := Color(0.96, 0.94, 0.88)
 const MUTED := Color(0.75, 0.72, 0.64)
 const VERSION := "v5.0"
 const Story := preload("res://scripts/story.gd")
+const Yazi := preload("res://scripts/yazi.gd")
+const Ikon := preload("res://scripts/ikon.gd")
 const Teacher := preload("res://scripts/teacher.gd")
 const RED := Color(0.85, 0.12, 0.1)
 
@@ -15,8 +17,8 @@ var current := ""
 var panels := {}
 var backdrop: ColorRect
 var theme_res: Theme
-var font_ui: SystemFont
-var font_bold: SystemFont
+var font_ui: Font
+var font_bold: Font
 
 var title_label: Label
 var info_label: Label
@@ -61,7 +63,7 @@ var s_cine: CheckButton
 var _tip_t := 0.0
 var _tip_i := 0
 var _rec_t := 0.0
-var font_hand: SystemFont
+var font_hand: Font
 
 var s_name: LineEdit
 var s_sens: HSlider
@@ -87,13 +89,9 @@ var _found_ips: Array = []
 
 func _ready() -> void:
 	layer = 10
-	font_ui = SystemFont.new()
-	font_ui.font_names = PackedStringArray(["Segoe UI", "Helvetica Neue", "Arial", "Sans-Serif"])
-	font_bold = SystemFont.new()
-	font_bold.font_names = PackedStringArray(["Segoe UI Black", "Segoe UI", "Arial Black", "Arial", "Sans-Serif"])
-	font_bold.font_weight = 800
-	font_hand = SystemFont.new()
-	font_hand.font_names = PackedStringArray(["Segoe Print", "Ink Free", "Comic Sans MS", "Segoe UI"])
+	font_ui = Yazi.govde(500)
+	font_bold = Yazi.baslik(1)
+	font_hand = Yazi.el()
 	theme_res = _make_theme()
 	backdrop = ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -499,8 +497,7 @@ func _build_main() -> void:
 	rec_time.offset_top = 58
 	rec_time.offset_bottom = 82
 	rec_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var mono := SystemFont.new()
-	mono.font_names = PackedStringArray(["Consolas", "Courier New", "Monospace"])
+	var mono := Yazi.govde(500)
 	rec_time.add_theme_font_override("font", mono)
 	rec_time.add_theme_font_size_override("font_size", 16)
 	rec_time.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
@@ -619,7 +616,7 @@ func _build_settings() -> void:
 	_row(g, "Ses seviyesi", s_vol)
 	s_bright = _slider(0.6, 2.0, 0.05, "bright")
 	_row(g, "Parlaklık", s_bright)
-	s_quality = _option(["Düşük", "Orta", "Yüksek"], "quality")
+	s_quality = _option(["Düşük", "Orta", "Yüksek", "Ultra"], "quality")
 	_row(g, "Grafik kalitesi", s_quality)
 	s_full = _check("fullscreen")
 	_row(g, "Tam ekran", s_full)
