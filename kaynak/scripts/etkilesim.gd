@@ -83,6 +83,10 @@ func uygula() -> void:
 			tw.kill()
 
 
+func _ready() -> void:
+	set_process(tur == "mum" or tur == "vana")     # ötekilerin her kare işi yok
+
+
 func _process(delta: float) -> void:
 	if tur == "mum" and durum == 1 and _isik != null and _isik.light_energy > 1.0:
 		_isik.light_energy = 2.4 + sin(Time.get_ticks_msec() * 0.011) * 0.18 + randf() * 0.12

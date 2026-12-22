@@ -56,6 +56,7 @@ func _ready() -> void:
 	_fener.position = Vector3(0.004, -0.031, -0.02)
 	for c in _fener.get_children():
 		(c as MeshInstance3D).layers = 2
+		(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _el(ayna: bool) -> MeshInstance3D:
@@ -63,6 +64,7 @@ func _el(ayna: bool) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.scale = Vector3(-1, 1, 1) if ayna else Vector3.ONE
 	mi.layers = 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
 

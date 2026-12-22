@@ -2,6 +2,7 @@ shader_type spatial;
 // Duvar / zemin / tavan: dünya konumundan kaplanan gerçek dokular (UV ve tanjant gerekmez)
 uniform sampler2D doku : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D doku_n : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D gurultu : repeat_enable, filter_linear_mipmap;
 uniform float olcek = 2.0;              // bir döşemenin metre boyu
 uniform vec3 renk : source_color = vec3(1.0);
 uniform vec3 alt_renk : source_color = vec3(1.0);
@@ -15,14 +16,9 @@ uniform int quality = 2;
 varying vec3 wpos;
 varying vec3 wnorm;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) {
-	return vnoise(p) * 0.55 + vnoise(p * 2.1 + 7.3) * 0.28 + vnoise(p * 4.3 + 1.7) * 0.17;
-}
+// önceden pişmiş gürültü: hesaplamak yerine tek doku okuması (araclar/gurultu_uret.py)
+float vnoise(vec2 p) { return texture(gurultu, p / 16.0).g; }
+float fbm(vec2 p) { return texture(gurultu, p / 16.0).r; }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;

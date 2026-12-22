@@ -1,6 +1,6 @@
 # Backrooms — But This Game Has Teachers
 
-**Elif'in Günlüğü** · Godot 4.8 ile yapılmış Türkçe bir Backrooms korku oyunu. Sürüm **v6.1**.
+**Elif'in Günlüğü** · Godot 4.8 ile yapılmış Türkçe bir Backrooms korku oyunu. Sürüm **v6.2**.
 
 Cuma gecesi, saat 23:41. Tahir okulda tek başına, arka duvara yaslanır ve duvar onu içine alır. Kayıp kız Elif bir kapıyı tutuyor. Kapı yalnızca bir kişiyi geçiriyor.
 
@@ -8,8 +8,8 @@ Cuma gecesi, saat 23:41. Tahir okulda tek başına, arka duvara yaslanır ve duv
 
 [**Releases**](../../releases/latest) sayfasından:
 
-- **Windows:** `Backrooms-v6.1-Windows.zip` → çıkar → `Backrooms.exe`
-- **Android:** `Backrooms-v6.1-Android.apk`
+- **Windows:** `Backrooms-v6.2-Windows.zip` → çıkar → `Backrooms.exe`
+- **Android:** `Backrooms-v6.2-Android.apk`
 
 ## Özellikler
 

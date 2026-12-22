@@ -98,10 +98,16 @@ func kur() -> void:
 	_ust.visible = false
 
 
+## Kağıt yalnızca değişince yeniden çizilir
+func _tazele(k: Kagit) -> void:
+	k.queue_redraw()
+	(k.get_parent() as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _kagit_kur(poz: Vector3, donus: float) -> Kagit:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(760, 1050)
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.disable_3d = true
 	add_child(vp)
 	var k := Kagit.new()
@@ -326,8 +332,8 @@ func _sinav(delta: float) -> void:
 		if absf(v.x + 1.2) < 0.42 and absf(v.z - 1.24) < 0.44:
 			kopyada = true
 	_kagit.uzeri = _uzeri
-	_kagit.queue_redraw()
-	_ark.queue_redraw()
+	_tazele(_kagit)
+	_tazele(_ark)
 	# kopyaya bakınca hafif eğilip yakınlaşır
 	_fov = move_toward(_fov, 1.0 if kopyada else 0.0, delta * 3.5)
 	_fov2 = move_toward(_fov2, 1.0 if kendi else 0.0, delta * 3.0)
@@ -390,7 +396,7 @@ func _teslim() -> void:
 	_kagit.not_yazi = str(pct)
 	_kagit.teslim = false
 	_kagit.uzeri = -1
-	_kagit.queue_redraw()
+	_tazele(_kagit)
 	main.audio.cal("sayfa")
 	var tok: int = main._exam_token
 	if pct >= main.PASS_PCT:
@@ -520,7 +526,7 @@ func ust_ciz(c: Control) -> void:
 			if supheli > 0.0:
 				c.draw_arc(k, 26, -PI * 0.5, -PI * 0.5 + TAU * supheli, 48, Color(1, 0.25, 0.15), 5.0, true)
 			c.draw_string(i, k + Vector2(-90, 50), Dil.t("Hoca sana bakıyor" if _goruyor else "Hoca bakmıyor"), HORIZONTAL_ALIGNMENT_CENTER, 180, 14, goz.lerp(krem, 0.4))
-			c.draw_string(f, Vector2(sz.x - 170, 60), "%d:%02d" % [int(sure) / 60, int(sure) % 60], HORIZONTAL_ALIGNMENT_RIGHT, 130, 30, krem if sure > 20 else Color(1, 0.4, 0.3))
+			c.draw_string(f, Vector2(sz.x - (260 if main.mobil else 170), 60), "%d:%02d" % [int(sure) / 60, int(sure) % 60], HORIZONTAL_ALIGNMENT_RIGHT, 130, 30, krem if sure > 20 else Color(1, 0.4, 0.3))
 		"ptu":
 			alt = "Telefon: %s / %s   ·   Hoca tahtaya dönükken kaç: %s" % (["SOL", "SAĞ", "KAÇ"] if main.mobil else [main.tus("move_left"), main.tus("move_right"), main.tus("interact")])
 		"kacis":

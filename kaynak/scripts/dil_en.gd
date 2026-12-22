@@ -2,6 +2,10 @@ extends RefCounted
 ## İngilizce çeviri: "Türkçe metin": "English text". %s ve %d sırası iki tarafta aynı kalmalı.
 
 const C := {
+	"Otomatik çözünürlük": "Automatic resolution",
+	"Oyun yavaşlarsa 3B görüntüyü kısa süreliğine küçültür. Yazılar hep net kalır.": "Shrinks the 3D image for a while if the game slows down. Text always stays sharp.",
+	"FPS sınırı": "FPS limit",
+	"Bilgisayar ısınıyor ya da ses yapıyorsa 60 seç.": "Choose 60 if your computer runs hot or loud.",
 	"GÖRÜNTÜ": "VIDEO",
 	"Grafik kalitesi": "Graphics quality",
 	"Ultra: duvarlardan seken ışık ve hacimli sis. Güçlü ekran kartı ister.": "Ultra: light bouncing off walls and volumetric fog. Needs a strong graphics card.",

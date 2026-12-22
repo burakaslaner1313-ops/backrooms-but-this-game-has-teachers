@@ -136,3 +136,25 @@ kaydet("gaz2", gaz(1.35, 78, 44, 0.55, 0.12), 0.85)
 kaydet("gaz3", gaz(0.42, 165, 120, 0.15, 0.0), 0.8)
 kaydet("gaz4", gaz(1.8, 60, 120, 0.4, 0.22), 0.85)
 
+
+# ortam döngüleri: eskiden oyunda her karede hesaplanıyordu
+def dongu(ad, x, z=0.25):
+    m = int(SR * z)
+    x = x.copy()
+    x[:m] = x[:m] * np.linspace(0, 1, m) + x[-m:] * np.linspace(1, 0, m)
+    x = x[:-m]
+    (np.clip(x, -1, 1) * 32767).astype("<i2").tofile(f"{OUT}/{ad}.pcm")
+
+
+t = T(4.25)
+w = 2 * np.pi * 60 * t
+dongu("vizilti", 0.62 * (np.sin(w) * 0.35 + np.sin(2 * w) * 0.4 + np.sin(3 * w) * 0.18 + np.sin(4 * w) * 0.1 + lp(G(len(t)), 140) / np.abs(lp(G(len(t)), 140)).max() * 0.45))
+t = T(5.25)
+dongu("ugultu_alcak", 0.38 * (np.sin(2 * np.pi * 38 * t) + np.sin(2 * np.pi * 39.6 * t) + 0.5 * np.sin(2 * np.pi * 114 * t)))
+g = lp(lp(G(int(SR * 4.25)), 75), 75)
+dongu("gurleme", g / np.abs(g).max() * 0.95)
+t = T(0.6)
+kb = np.exp(-t * 28) * np.sin(2 * np.pi * 52 * t)
+b = np.maximum(t - 0.2, 0)
+kb += 0.75 * np.exp(-b * 28) * np.sin(2 * np.pi * 46 * b)
+(kb * 0.95 * 32767).astype("<i2").tofile(f"{OUT}/kalp.pcm")

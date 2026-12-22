@@ -95,7 +95,13 @@ const PARCA := 2.0 * CELL        # duvar/zemin parça boyu: her parçaya az lamb
 var kesinti := false             # elektrik kesintisi: bütün lambalar söner
 var _kesinti_t := 50.0
 var _aydin := 0.0
+const GURULTU := preload("res://dokular/gurultu.png")
 var kalite := 2
+var _ortucu: Array = []
+var _komsu := {}             # yol bulma için hazır komşuluk tablosu
+var _hazir := false
+var ek_golge: Array = []
+var _don_t := 0.0
 var _golge_t := 0.0
 var _parcalar := {}
 var _supurge := {}
@@ -178,6 +184,13 @@ func build(seed_value: int, grid_size: int, is_demo: bool, quality: int, dark_le
 		_build_garden()
 	apply_quality(quality)
 	_cull_small(self)
+	_ortucu_kur()
+	_hazir = true
+	# sürekli kıpırdayan küçük eşyalar yakındaki lambanın gölgesini her kare yeniden çizdirir
+	for n in bottles + [story_node]:
+		if n != null:
+			for g in n.find_children("*", "GeometryInstance3D", true, false):
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if demo:
 		_setup_demo_cam()
 
@@ -364,12 +377,16 @@ func can_move(c: Vector2i, n: Vector2i) -> bool:
 
 
 func komsular(c: Vector2i) -> Array[Vector2i]:
+	if _hazir and _komsu.has(c):
+		return _komsu[c]
 	var out: Array[Vector2i] = []
 	for d in DIRS:
 		if can_move(c, c + d):
 			out.append(c + d)
 	if baglar.has(c):
 		out.append(baglar[c])
+	if _hazir:
+		_komsu[c] = out
 	return out
 
 
@@ -471,6 +488,7 @@ func _yuzey(v: Array) -> ShaderMaterial:
 	m.shader = preload("res://scripts/yuzey.gdshader")
 	m.set_shader_parameter("doku", Katman.doku(v[0]))
 	m.set_shader_parameter("doku_n", Katman.doku(v[0] + "_n"))
+	m.set_shader_parameter("gurultu", GURULTU)
 	m.set_shader_parameter("olcek", v[1])
 	m.set_shader_parameter("renk", Color(v[2]))
 	m.set_shader_parameter("kir", v[3])
@@ -510,6 +528,32 @@ func _add_wall(center: Vector3, size: Vector3) -> void:
 	col.shape = shape
 	col.position = center
 	_walls_body.add_child(col)
+	_ortucu.append([center, size])
+
+
+## Duvarların arkasında kalan her şey (nesne, yaratık, ışık) çizilmez
+func _ortucu_kur() -> void:
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for w in _ortucu:
+		var c: Vector3 = w[0]
+		# biraz ince: duvarın kendi yüzeyindeki nesneler yanlışlıkla gizlenmesin
+		var h: Vector3 = (w[1] as Vector3) * 0.5 - Vector3(0.03, 0.02, 0.03)
+		if h.x <= 0.0 or h.y <= 0.0 or h.z <= 0.0:
+			continue
+		var n := v.size()
+		for k in 8:
+			v.append(c + Vector3(h.x if k & 1 else -h.x, h.y if k & 2 else -h.y, h.z if k & 4 else -h.z))
+		for f in [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5]:
+			ix.append(n + f)
+	_ortucu.clear()
+	if v.is_empty():
+		return
+	var o := ArrayOccluder3D.new()
+	o.set_arrays(v, ix)
+	var oi := OccluderInstance3D.new()
+	oi.occluder = o
+	add_child(oi)
 
 
 func _parcala(hedef: Dictionary, center: Vector3, size: Vector3) -> void:
@@ -824,7 +868,7 @@ func _setup_environment() -> void:
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_read_sky_light = false
 	env.sdfgi_min_cell_size = 0.25
-	env.sdfgi_cascades = 4
+	env.sdfgi_cascades = 3
 	env.sdfgi_energy = 0.8
 	env.sdfgi_bounce_feedback = 0.3
 	env.volumetric_fog_albedo = Color(th["light"]).lerp(Color.WHITE, 0.5)
@@ -879,6 +923,7 @@ func apply_quality(q: int) -> void:
 	env.ssao_enabled = q >= 1 and ileri
 	env.ssil_enabled = q >= 3 and ileri
 	env.ssr_enabled = q >= 2 and ileri
+	env.ssr_max_steps = 56 if q >= 3 else 32
 	env.sdfgi_enabled = q >= 3 and ileri and not demo
 	env.volumetric_fog_enabled = q >= 2 and ileri
 	env.glow_enabled = q >= 1
@@ -890,7 +935,16 @@ func apply_quality(q: int) -> void:
 ## En yakın lambalara gerçek gölge verir (hepsine vermek çok pahalı)
 func golge_guncelle(p: Vector3) -> void:
 	var adet: int = [0, 0, 3, 6][clampi(kalite, 0, 3)]
+	for l in ek_golge:
+		var yakin: bool = kalite >= 1 and l.global_position.distance_to(p) < 11.0
+		if l.shadow_enabled != yakin:
+			l.shadow_enabled = yakin
 	var sirali: Array = []
+	if adet == 0:
+		for d in lights:
+			if d["light"].shadow_enabled:
+				d["light"].shadow_enabled = false
+		return
 	for d in lights:
 		var u: float = (d["pos"] as Vector3).distance_squared_to(p)
 		sirali.append([u, d["light"]])
@@ -1154,7 +1208,7 @@ func _process(delta: float) -> void:
 	if elif_node != null:
 		elif_node.rotation.z = sin(_story_t * 0.9) * 0.012
 	for b in bottles:
-		if b != null:
+		if b != null and b.is_visible_in_tree():
 			b.rotation.y += delta
 	if demo and demo_cam != null:
 		if _demo_path.is_empty():

@@ -11,6 +11,8 @@ const SOLUK := Color(0.96, 0.94, 0.88, 0.55)
 const SEKME := [
 	["GÖRÜNTÜ", [
 		["sec", "quality", "Grafik kalitesi", "Ultra: duvarlardan seken ışık ve hacimli sis. Güçlü ekran kartı ister.", ["Düşük", "Orta", "Yüksek", "Ultra"]],
+		["ac", "oto_cozunurluk", "Otomatik çözünürlük", "Oyun yavaşlarsa 3B görüntüyü kısa süreliğine küçültür. Yazılar hep net kalır.", null],
+		["sec", "fps_sinir", "FPS sınırı", "Bilgisayar ısınıyor ya da ses yapıyorsa 60 seç.", ["Sınırsız", "30", "60", "120"]],
 		["kay", "bright", "Parlaklık", "Karanlıkta en yakın duvarı zor seçiyorsan artır.", [0.6, 2.0, 0.05, "%d%%", 100.0]],
 		["kay", "fov", "Görüş açısı", "Yüksek değer daha çok yer gösterir, hız hissini artırır.", [60, 110, 1, "%d°", 1.0]],
 		["ac", "fullscreen", "Tam ekran", "", null],

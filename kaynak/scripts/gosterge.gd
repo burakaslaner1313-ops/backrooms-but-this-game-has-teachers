@@ -25,6 +25,9 @@ func _ready() -> void:
 	_panel.set_border_width_all(1)
 
 
+var _ciz_t := 0.0
+
+
 func parlat(ad: String) -> void:
 	_parla[ad] = 1.0
 
@@ -33,12 +36,14 @@ func _process(delta: float) -> void:
 	_t += delta
 	for k in _parla.keys():
 		_parla[k] = maxf(_parla[k] - delta, 0.0)
-	if is_visible_in_tree():
+	_ciz_t -= delta
+	if _ciz_t <= 0.0 and is_visible_in_tree():
+		_ciz_t = 0.03       # saniyede ~30 çizim göstergeye yeter
 		queue_redraw()
 
 
 func _yum(k: String, hedef: float) -> float:
-	_v[k] = lerpf(float(_v.get(k, hedef)), hedef, minf(1.0, get_process_delta_time() * 8.0))
+	_v[k] = lerpf(float(_v.get(k, hedef)), hedef, minf(1.0, maxf(get_process_delta_time(), 0.03) * 8.0))
 	return _v[k]
 
 

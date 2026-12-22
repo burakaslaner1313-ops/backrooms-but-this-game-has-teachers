@@ -470,7 +470,7 @@ static func _guvenli_oda(w) -> void:
 	ab.position = Vector3(1.5, 1.6, -1.4)
 	oda.add_child(ab)
 	var l := _isik(oda, Color(1.0, 0.72, 0.42), 3.2, 7.0, Vector3(1.3, 1.6, -1.1))
-	l.shadow_enabled = true
+	w.ek_golge.append(l)          # gölgesi yalnızca oyuncu yakındayken açılır
 	# kapı üstü tabela + ışık
 	var t := _yazi(oda, "GÜVENLİ ODA", Vector3(0, w.wall_h - 0.42, w.CELL * 0.5 + 0.14), 110, Color(1.0, 0.8, 0.45), Yazi.baslik(2))
 	t.shaded = false

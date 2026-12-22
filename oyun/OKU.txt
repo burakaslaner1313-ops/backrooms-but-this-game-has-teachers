@@ -1,4 +1,4 @@
-﻿BACKROOMS - Elif'in Günlüğü  (v6.1)
+﻿BACKROOMS - Elif'in Günlüğü  (v6.2)
 ===========================
 
 WINDOWS   Backrooms.exe'ye çift tıkla. Tek dosya, kurulum yok.
@@ -44,12 +44,12 @@ DİL / LANGUAGE
 ÇOK OYUNCULU
   Yerel ağ: biri "Yerel Ağda Kur", diğerleri listeden katılır (UDP 7777-7778).
   İnternet: "İnternette Kur" der, arkadaşın IP adresinle katılır.
-  Herkes v6.1 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
+  Herkes v6.2 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
 
 KENDİ DOSYALARIN (exe'nin yanındaki klasörler)
   kovalayanlar/  PNG resimler (Ayarlar > Oyun > Öğretmen görünümü: PNG)
   modeller/      ozel_canavar.glb, ozel_karakter.glb
   sesler/        kendi seslerin
 
-Oyun yavaşsa: Ayarlar > Görüntü > Grafik kalitesi.
+Oyun yavaşsa: Ayarlar > Görüntü > Grafik kalitesini düşür, Otomatik çözünürlük açık kalsın.
 Godot Engine ile yapıldı (MIT, GODOT_LISANS.txt).

@@ -26,6 +26,7 @@ const DokunmatikScript := preload("res://scripts/dokunmatik.gd")
 const Sonlar := preload("res://scripts/sonlar.gd")
 const Ayarlar := preload("res://scripts/ayarlar.gd")
 const MOD_ADLARI := ["Hikaye", "Sadece Kaç", "Kâbus"]
+const Performans := preload("res://scripts/performans.gd")
 const PORT := 7777
 const DONUS_KORUMA := 8.0   # dersten dönen oyuncu bu kadar saniye kovalanmaz
 const DISC_PORT := 7778
@@ -66,6 +67,8 @@ var cfg := {
 	"ters_y": false,
 	"egil_kalici": false,
 	"titreme": true,
+	"oto_cozunurluk": true,
+	"fps_sinir": 0,
 	"dil": -1,             # -1: sistem diline göre
 	"ani_korku": true,
 	"cinematics": true,
@@ -131,6 +134,7 @@ var cine_active := false
 var _elif_done := false
 var _son := "uyanis"
 var sonlar
+var perf
 var _class_seen := false
 var _caught_level := false
 var _hide_acc := 0.0
@@ -584,6 +588,8 @@ func _load_settings() -> void:
 		if int(cf.get_value("ayarlar", "cfg_ver", 1)) < 5:
 			cfg["chaser_look"] = 0
 			cfg["quality"] = _onerilen_kalite()
+		if int(cf.get_value("ayarlar", "cfg_ver", 1)) < 6:
+			cfg["quality"] = mini(int(cfg["quality"]), 2)   # v6.0 kendiliğinden Ultra veriyordu
 	else:
 		cfg["quality"] = _onerilen_kalite()
 	# Eski sürümlerin otomatik verdiği "OyuncuNN" adları -> ana karakterin adı
@@ -592,12 +598,12 @@ func _load_settings() -> void:
 		cfg["name"] = Story.HERO
 
 
-## Harici ekran kartı: Ultra. Dahili: Orta. Telefon: Düşük.
+## Harici ekran kartı: Yüksek. Dahili: Orta. Telefon: Düşük. Ultra yalnızca elle seçilir.
 func _onerilen_kalite() -> int:
 	if OS.has_feature("mobile"):
 		return 0
 	if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
-		return 3
+		return 2
 	return 1
 
 
@@ -614,7 +620,7 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in cfg.keys():
 		cf.set_value("ayarlar", k, cfg[k])
-	cf.set_value("ayarlar", "cfg_ver", 5)
+	cf.set_value("ayarlar", "cfg_ver", 6)
 	cf.save(SETTINGS_PATH)
 
 
@@ -642,20 +648,27 @@ func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(cfg["volume"]), 0.0001)))
 	var q := int(cfg["quality"])
 	var vp := get_viewport()
-	var olc: float = [0.62, 0.8, 1.0, 1.0][clampi(q, 0, 3)]
-	vp.scaling_3d_scale = olc
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if olc < 1.0 and not mobil else Viewport.SCALING_3D_MODE_BILINEAR
+	if perf == null:
+		perf = Performans.new()
+		add_child(perf)
+	perf.ayarla(q, bool(cfg["oto_cozunurluk"]))
+	Engine.max_fps = [0, 30, 60, 120][clampi(int(cfg["fps_sinir"]), 0, 3)]
+	if mobil and Engine.max_fps == 0:
+		Engine.max_fps = 60          # telefon ısınmasın
+	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][clampi(q, 0, 3)], q < 3, 0.5, 2, 20.0, 40.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 2, 20.0, 40.0)
+	RenderingServer.environment_set_volumetric_fog_volume_size(64 if q >= 3 else 48, 64 if q >= 3 else 48)
+	RenderingServer.gi_set_use_half_resolution(true)
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(q, 0, 3)]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 1 or q == 2 else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][clampi(q, 0, 3)]
-	vp.positional_shadow_atlas_size = [1024, 2048, 4096, 8192][clampi(q, 0, 3)]
-	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(q, 0, 3)])
+	vp.positional_shadow_atlas_size = [1024, 2048, 2048, 4096][clampi(q, 0, 3)]
+	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(q, 0, 3)])
 	if world != null:
 		world.apply_quality(q)
 		world.set_parlaklik(float(cfg["bright"]))
 		world.titreme = bool(cfg["titreme"])
 	if player != null:
-		_oyuncu_ayar()
 		_oyuncu_ayar()
 		if player.flash != null:
 			player.flash.shadow_enabled = q >= 1

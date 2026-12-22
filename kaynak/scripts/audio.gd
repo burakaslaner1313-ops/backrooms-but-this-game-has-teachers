@@ -11,11 +11,6 @@ var hum_vol := 0.022
 
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
-var _drone := 0.0
-var _ph_hum := 0.0
-var _ph_d1 := 0.0
-var _ph_d2 := 0.0
-var _heart_t := 0.0
 var _step_env := 0.0
 var _step_ph := 0.0
 var _step_f := 80.0
@@ -25,13 +20,10 @@ var _scuff_lp := 0.0
 var _scuff_lp2 := 0.0
 var _step_left := false
 var quake_vol := 0.0
-var _rum := 0.0
-var _rum2 := 0.0
 var _scr_t := -1.0
 var _scr_ph := 0.0
 var _sting_env := 0.0
 var _sting_t := 0.0
-var _noise := 0.0
 var efekt := 1.0
 var breath_level := 0.0     # 0..1 yorgunluk nefesi
 
@@ -328,6 +320,34 @@ func sting() -> void:
 	_sting_t = 0.0
 
 
+var _dongu := {}
+var _kalp_t := 0.0
+
+
+## Vızıltı, alçak uğultu ve gürleme hazır kayıttan döner; burada yalnızca ses düzeyi yürür
+func _ortam(delta: float) -> void:
+	for d in [["vizilti", hum_vol * 1.6, 0.4], ["ugultu_alcak", drone_vol * 1.2, 0.5], ["gurleme", quake_vol * 0.9, 1.5]]:
+		if not _dongu.has(d[0]):
+			var p := AudioStreamPlayer.new()
+			p.stream = _load_pcm("res://sounds/%s.pcm" % d[0], true)
+			add_child(p)
+			_dongu[d[0]] = [p, 0.0]
+		var o: Array = _dongu[d[0]]
+		o[1] = move_toward(o[1], d[1], delta * d[2])
+		var pl: AudioStreamPlayer = o[0]
+		if o[1] > 0.001:
+			if not pl.playing:
+				pl.play(randf() * 2.0)
+			pl.volume_db = linear_to_db(o[1])
+		elif pl.playing:
+			pl.stop()
+	if heart_rate > 0.0:
+		_kalp_t += delta
+		if _kalp_t > 1.0 / heart_rate:
+			_kalp_t = 0.0
+			cal("kalp", -4.0)
+
+
 func _process(delta: float) -> void:
 	# Yorgunluk nefesi (yumuşak geçişli)
 	if _breath_player != null and _breath_player.stream != null:
@@ -339,7 +359,9 @@ func _process(delta: float) -> void:
 			_breath_player.pitch_scale = 0.95 + _breath_cur * 0.12
 		elif _breath_player.playing:
 			_breath_player.stop()
-	if _pb == null:
+	_ortam(delta)
+	# anlık sentez yalnızca bir şey çalarken çalışır
+	if _pb == null or not (_mel_on or _step_env > 0.001 or _scuff_env > 0.001 or _scr_t >= 0.0 or _sting_env > 0.001 or _wh_t >= 0.0 or _pp_t >= 0.0):
 		return
 	var n := _pb.get_frames_available()
 	if n <= 0:
@@ -347,34 +369,8 @@ func _process(delta: float) -> void:
 	var buf := PackedVector2Array()
 	buf.resize(n)
 	var inv := 1.0 / RATE
-	var hum_w := TAU * 60.0 * inv
-	var d1 := TAU * 38.0 * inv
-	var d2 := TAU * 39.6 * inv
 	for i in n:
 		var s := 0.0
-		# Floresan vizultisi
-		_ph_hum = fmod(_ph_hum + hum_w, TAU)
-		_noise = _noise * 0.96 + (randf() - 0.5) * 0.04
-		var h := sin(_ph_hum) * 0.35 + sin(_ph_hum * 2.0) * 0.4 + sin(_ph_hum * 3.0) * 0.18 + sin(_ph_hum * 4.0) * 0.1
-		s += (h + _noise * 2.5) * hum_vol
-		# Yaratik drone
-		_drone += (drone_vol - _drone) * 0.0004
-		if _drone > 0.001:
-			_ph_d1 = fmod(_ph_d1 + d1, TAU)
-			_ph_d2 = fmod(_ph_d2 + d2, TAU)
-			s += (sin(_ph_d1) + sin(_ph_d2) + 0.5 * sin(_ph_d1 * 3.0)) * _drone * 0.45
-		# Kalp atisi
-		if heart_rate > 0.0:
-			_heart_t += inv
-			var period := 1.0 / heart_rate
-			if _heart_t > period:
-				_heart_t -= period
-			var a := _heart_t
-			var hb := exp(-a * 28.0) * sin(a * TAU * 52.0)
-			var b := a - 0.2
-			if b > 0.0:
-				hb += 0.75 * exp(-b * 28.0) * sin(b * TAU * 46.0)
-			s += hb * 0.6
 		# Adim
 		if _step_env > 0.001:
 			_step_ph += TAU * _step_f * inv
@@ -386,11 +382,6 @@ func _process(delta: float) -> void:
 			_scuff_lp2 += (_scuff_lp - _scuff_lp2) * 0.35
 			s += (_scuff_lp - _scuff_lp2) * _scuff_env * 0.55 * _step_pow
 			_scuff_env *= 0.9982
-		# PTU sarsıntısı: alçak gürleme
-		if quake_vol > 0.001:
-			_rum += ((randf() - 0.5) - _rum) * 0.02
-			_rum2 += (_rum - _rum2) * 0.02
-			s += _rum2 * quake_vol * 9.0
 		# Çığlık
 		if _scr_t >= 0.0:
 			_scr_t += inv
