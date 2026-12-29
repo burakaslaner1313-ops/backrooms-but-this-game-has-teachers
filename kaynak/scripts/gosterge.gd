@@ -125,6 +125,7 @@ func _draw() -> void:
 		_tus(Vector2(tx, c.y + 34), "" if main.mobil else main.tus("interact"), f)
 		_yaz(f, Vector2(tx + 36, c.y + 53), t, 17, KREM)
 	_ders_ciz(sz, f)
+	_ses_ciz(sz, f)
 	# ---------------- dolapta: nefes
 	if oy.dolap != null:
 		var bw := 260.0
@@ -134,6 +135,27 @@ func _draw() -> void:
 		draw_rect(Rect2(c.x - bw * 0.5, sz.y - 112, bw * oy.nefes, 6), Color(0.6, 0.85, 1.0) if oy.nefes > 0.25 else Color(1, 0.35, 0.25))
 		if oy.supheli > 0.02:
 			Ikon.ciz(self, "goz", Vector2(c.x, sz.y - 176), 18.0, Color(1.0, 0.3, 0.2, clampf(oy.supheli * 1.4, 0.2, 1.0)))
+
+
+## Sesli sohbet: kendi mikrofonum ve o an konuşan arkadaşlar
+func _ses_ciz(sz: Vector2, f: Font) -> void:
+	if main.ses == null or not main.ses.acik():
+		return
+	var y := 190.0
+	if main.ses.konusuyor:
+		draw_circle(Vector2(44, y), 9.0 + minf(main.ses.seviye * 60.0, 9.0), Color(0.4, 0.9, 0.45, 0.35), true, -1.0, true)
+		draw_circle(Vector2(44, y), 7.0, Color(0.4, 0.9, 0.45), true, -1.0, true)
+		_yaz(f, Vector2(66, y + 5), "Konuşuyorsun", 14, KREM)
+		y += 28.0
+	for id in main.puppets:
+		var k: bool = main.ses.konusan(id)
+		var e: Label3D = main.puppets[id].etiket
+		if e != null:
+			e.modulate = Color(0.5, 1.0, 0.55) if k else Color(1, 0.97, 0.85)
+		if k:
+			draw_circle(Vector2(44, y), 6.0, Color(0.4, 0.9, 0.45), true, -1.0, true)
+			_yaz(f, Vector2(66, y + 5), str(main.puppets[id].player_name), 14, KREM)
+			y += 24.0
 
 
 func _tus(p: Vector2, t: String, f: Font) -> void:

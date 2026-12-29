@@ -21,6 +21,7 @@ const SEKME := [
 	]],
 	["SES", [
 		["kay", "volume", "Ana ses", "", [0.0, 1.0, 0.01, "%d%%", 100.0]],
+		["sec", "sesli", "Sesli sohbet", "Çok oyunculuda arkadaşın yaklaştıkça sesini duyarsın. Bağırırsan yaratık da duyar.", ["Kapalı", "Bas konuş", "Hep açık"]],
 		["kay", "ses_efekt", "Efektler", "Ayak sesi, kapı, yaratık ve nesne sesleri.", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 	]],
 	["KONTROL", [
@@ -48,7 +49,7 @@ const SEKME := [
 	]],
 ]
 const TUSLAR := [["move_forward", "İleri"], ["move_back", "Geri"], ["move_left", "Sol"], ["move_right", "Sağ"], ["sprint", "Koş"], ["crouch", "Eğil"], ["jump", "Zıpla / nefes tut"], ["interact", "Etkileşim"],
-	["flashlight", "Fener"], ["throw", "Şişe at"], ["item1", "Badem suyu iç"], ["item2", "Hap al"], ["item3", "Pil tak"], ["emote", "Hareket çarkı"], ["fart", "Osur"], ["chat", "Sohbet"]]
+	["flashlight", "Fener"], ["throw", "Şişe at"], ["item1", "Badem suyu iç"], ["item2", "Hap al"], ["item3", "Pil tak"], ["emote", "Hareket çarkı"], ["fart", "Osur"], ["chat", "Sohbet"], ["konus", "Bas konuş"]]
 
 var main
 var _sekmeler: Array = []

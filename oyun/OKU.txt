@@ -1,4 +1,4 @@
-﻿BACKROOMS - Elif'in Günlüğü  (v7.0)
+﻿BACKROOMS - Elif'in Günlüğü  (v7.1)
 ===========================
 
 WINDOWS   Backrooms.exe'ye çift tıkla. Tek dosya, kurulum yok.
@@ -26,13 +26,22 @@ KATMANLAR
 TUŞLAR (Ayarlar > Kontrol'den değişir)
   WASD yürü · Shift koş · Ctrl eğil (sessiz) · Boşluk zıpla / dolapta nefes tut
   E etkileşim · L fener · Q şişe at · 1 badem suyu · 2 hap · 3 pil
-  B (basılı) hareket çarkı · F osur · T sohbet · Esc menü
+  B (basılı) hareket çarkı · F osur · T sohbet · V (basılı) konuş · Esc menü
+  Oyun kolu: sol çubuk yürü, sağ çubuk bak, L3 koş, A zıpla, B eğil, X etkileşim,
+  Y fener, RT işaretle, START menü
+
+ANOMALİLER
+  2-9. katmanlarda bazen özel bir kural çıkar; adı katman başında yazar:
+  yoğun sis, keskin kulak, uykusuz, zifiri karanlık, unutulmuş erzak.
 
 DERSLER
-  Yaratık ya da öğretmen, kim yakalarsa yakalasın sınıfa düşersin (bir can gider).
-  Son canında yakalanırsan oyun biter. Dersten dönünce 8 saniye kovalanmazsın.
-  Sınav  Şıkka bakıp tıkla. Solundaki Kerem'in kağıdına bakabilirsin,
-         ama hoca görürse oyun biter.
+  Kim yakalarsa yakalasın sınıfa düşersin; son canında da, Kâbus modunda da.
+  Sınavı geçersen can kaybetmezsin. Kalırsan 1 can gider, son cansa oyun biter.
+  Aklın ilk kez sıfırlanınca da gözünü sınıfta açarsın.
+  Dersten dönünce 8 saniye kovalanmazsın.
+  Sınav  4 sorudan 3'ü yeter. Şıkka bakıp tıkla ya da 1-4 tuşuna bas; bitince Boşluk.
+         Telefonda şıkka parmağınla dokun.
+         Solundaki Kerem'in kağıdına bakabilirsin, ama hoca görürse oyun biter.
   PTU    Telefonla oyna ya da hoca tahtaya dönükken kalkıp bahçeye koş.
          Yakalanırsan doğrudan yenilirsin.
   Beden  Söylenen tuşa bas.
@@ -44,7 +53,9 @@ DİL / LANGUAGE
 ÇOK OYUNCULU
   Yerel ağ: biri "Yerel Ağda Kur", diğerleri listeden katılır (UDP 7777-7778).
   İnternet: "İnternette Kur" der, arkadaşın IP adresinle katılır.
-  Herkes v7.0 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
+  Sesli sohbet: V'ye basılı tutup konuş. Yaklaştıkça duyulursun, yaratık da duyar.
+  Kapatmak için Ayarlar > Ses > Sesli sohbet.
+  Herkes v7.1 kullanmalı. Çevrim içinde herkes "Uyanış" sonunu görür.
 
 KENDİ DOSYALARIN (exe'nin yanındaki klasörler)
   kovalayanlar/  PNG resimler (Ayarlar > Oyun > Öğretmen görünümü: PNG)

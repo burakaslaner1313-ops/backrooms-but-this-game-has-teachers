@@ -56,6 +56,10 @@ var _mono_t := 6.0
 var _tel_t := 50.0
 var _halus_t := 40.0
 var _bitti := false
+var _akil_ders := false
+var _tehdit_p := 0.0            # yönetmenin baskı göstergesi (0..1)
+var _dinlen_t := 0.0            # baskı dolunca oyuncuya verilen nefes payı
+var _dolap_say := {}            # hangi dolaba kaç kez saklanıldı
 var _tus_panel: PanelContainer
 var _tus_lbl: Label
 var _tus_giris := ""
@@ -97,12 +101,19 @@ func baslat() -> void:
 	odaktaki = null
 	_siseler.clear()
 	_bitti = false
+	_akil_ders = false
 	_sessiz = 0.0
 	_tel_t = randf_range(35.0, 80.0)
 	_halus_t = 30.0
 	_mono = (Story.MONOLOG.get(main.level, []) as Array).duplicate()
 	_mono_t = 7.0
 	_tus_panel.visible = false
+	_tehdit_p = 0.0
+	_dinlen_t = 0.0
+	_dolap_say.clear()
+	if main.anomali == "bolluk":
+		canta["sise"] = maxi(int(canta["sise"]), 2)
+	main.player.pil_kat = 0.5 if main.anomali == "zifiri" else 1.0
 	mankenler.clear()
 	if main.level == 8 and not main.online:
 		for i in 5:
@@ -426,6 +437,13 @@ func _dolaba_gir(e) -> void:
 	p.flash_on = false
 	nefes = 1.0
 	supheli = 0.0
+	# yaratık öğrenir: aynı dolap her seferinde daha az güvenli
+	if not main.chasers.is_empty() and int(main.chasers[0].teacher_kind) < 0:
+		_dolap_say[e.no] = int(_dolap_say.get(e.no, 0)) + 1
+		if int(_dolap_say[e.no]) == 2:
+			main._story_line("Tahir: Bu dolabı kullanmıştım. Umarım o da hatırlamıyordur.", 4.0)
+		elif int(_dolap_say[e.no]) >= 3:
+			main._story_line("(Dolabın kapağında yeni tırnak izleri var. Artık burayı biliyor.)", 4.5)
 	main.audio.cal3d("kapi", e.odak(), main.world, -10.0)
 
 
@@ -463,7 +481,7 @@ func _dolap_tick(delta: float) -> void:
 			if t[0] < 3.0:
 				main._ach("nefes")
 		else:
-			supheli += delta * 0.34
+			supheli += delta * 0.34 * (1.0 + 0.6 * minf(float(_dolap_say.get(dolap.no, 1)) - 1.0, 3.0))
 		if supheli >= 1.0:
 			supheli = 0.0
 			main._msg("SENİ DUYDU!", 2.0)
@@ -507,7 +525,7 @@ func _akil_tick(delta: float, sag: bool) -> void:
 	if sag:
 		var isik := false
 		for l in main.world.lights:
-			if l["on"] and not main.world.kesinti and main.world.mesafe(l["pos"] - Vector3(0, main.world.wall_h, 0), p.global_position) < 7.0:
+			if l["on"] and not l.has("olu") and not main.world.kesinti and main.world.mesafe(l["pos"] - Vector3(0, main.world.wall_h, 0), p.global_position) < 7.0:
 				isik = true
 				break
 		var fener: bool = p.flash_on and p.battery > 0.0
@@ -540,7 +558,12 @@ func _akil_tick(delta: float, sag: bool) -> void:
 				2: main._story_line(["(Duvar adını söyledi.)", "(Arkandaki ayak sesleri seninle aynı anda durdu.)", "(Ellerin bir an çok uzun göründü.)", "(Annenin yüzünü hatırlayamadın.)"][randi() % 4], 3.5)
 				3: main._scare_t = 0.0
 				4: main.audio.cal3d("kapi_kapan", p.global_position + Vector3(randf_range(-6, 6), 1, randf_range(-6, 6)), main.world, -3.0)
-	if sag and akil <= 0.0 and not _bitti and not main.online:
+	if sag and akil <= 0.0 and not _akil_ders and dolap == null:
+		# ilk çöküşte gözünü sınıfta açarsın; ikincisi yolun sonu
+		_akil_ders = true
+		akil = 50.0
+		main.akil_dersi()
+	elif sag and akil <= 0.0 and not _bitti and not main.online:
 		_bitti = true
 		main.son_oyna("kalan")
 
@@ -705,8 +728,31 @@ func _monolog(delta: float) -> void:
 					main.audio.cal3d("telefon", e.odak(), main.world, 2.0)
 
 
-## Yönetmen: yaratık oyuncunun yerini bilmez; uzun süre sessizlik olursa yakın bir ipucu alır.
+## Yönetmen: yaratık oyuncunun yerini bilmez. Uzun süre sessizlik olursa yakın bir ipucu alır;
+## uzun süre dibinde dolaşırsa da uzağa yollanır ki gerilim boşalıp yeniden kurulabilsin.
 func yonet(delta: float) -> void:
+	var hedefler: Array = main.alive_targets()
+	var en := 999.0
+	for c in main.chasers:
+		if c.active:
+			for t in hedefler:
+				en = minf(en, main.world.mesafe(c.global_position, t.global_position))
+	_dinlen_t = maxf(_dinlen_t - delta, 0.0)
+	_tehdit_p = clampf(_tehdit_p + delta * (0.085 if en < 9.0 else (0.045 if en < 16.0 else -0.03)), 0.0, 1.0)
+	if _tehdit_p >= 1.0 and not main.kabus:
+		var bos := true
+		for c in main.chasers:
+			if c.active and c.chasing:
+				bos = false
+		if bos and not hedefler.is_empty():
+			_tehdit_p = 0.0
+			_dinlen_t = randf_range(22.0, 34.0)
+			for c in main.chasers:
+				if c.active:
+					c.uzaklas(hedefler[0].global_position)
+	if _dinlen_t > 0.0:
+		_sessiz = 0.0
+		return
 	var kovalanan := false
 	for c in main.chasers:
 		if c.active and c.chasing:

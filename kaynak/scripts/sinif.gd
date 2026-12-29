@@ -37,6 +37,10 @@ var _kapi: Node3D
 var _fov := 0.0
 var _fov2 := 0.0
 var _iz: Array = []
+var _bilgi := {}                     # ortadaki kart: {baslik, satir: [[metin, renk]], renk}
+var _bilgi_a := 0.0
+var _bak := 0.0                      # >0: baş kendiliğinden kağıda eğiliyor
+var _sonuc_t := 0.0
 
 
 class Kagit extends Control:
@@ -47,6 +51,8 @@ class Kagit extends Control:
 	var uzeri := -1
 	var teslim := true
 	var not_yazi := ""
+	var aktif := -1                   # klavyeyle işaretlenecek soru
+	var dogru: Array = []             # teslimden sonra hocanın kırmızı kalemi
 
 	func _draw() -> void:
 		var f: Font = Yazi.govde(560)
@@ -65,8 +71,16 @@ class Kagit extends Control:
 			var q: Dictionary = sorular[s]
 			var y := 196.0 + s * 205.0
 			draw_multiline_string(k, Vector2(84, y), "%d.  %s" % [s + 1, Dil.t(q["q"])], HORIZONTAL_ALIGNMENT_LEFT, size.x - 130, 27, 2, m)
+			if s == aktif:
+				draw_rect(Rect2(74, y - 27, 5, 172), Color(0.85, 0.55, 0.1, 0.9))
 			for i in 4:
 				var p := Vector2(110 + (i % 2) * 330, y + 84 + (i / 2) * 58)
+				if s < dogru.size():
+					if dogru[s] == i:
+						draw_arc(p + Vector2(8, -9), 23.0, 0, TAU, 32, Color(0.1, 0.5, 0.2), 4.0, true)
+					elif isaret[s] == i:
+						draw_line(p + Vector2(-16, -32), p + Vector2(32, 14), Color(0.8, 0.08, 0.06), 5.0, true)
+						draw_line(p + Vector2(32, -32), p + Vector2(-16, 14), Color(0.8, 0.08, 0.06), 5.0, true)
 				var ustunde := uzeri == s * 4 + i
 				if ustunde:
 					draw_rect(Rect2(p + Vector2(-16, -34), Vector2(318, 50)), Color(1.0, 0.85, 0.3, 0.45))
@@ -160,6 +174,7 @@ func basla(l: String, h: Node3D) -> void:
 	position = o
 	_kapi = main.world.sinif_kapi
 	_kapi.rotation.y = 0.0
+	_fov = 0.0
 	_fov2 = 0.0
 	supheli = 0.0
 	_kopya = false
@@ -175,12 +190,17 @@ func basla(l: String, h: Node3D) -> void:
 	for q in [[Vector3(-3, 0, -0.62), Color(0.2, 0.42, 0.25)], [Vector3(3, 0, -0.62), Color(0.5, 0.42, 0.15)], [Vector3(3, 0, 1.78), Color(0.35, 0.18, 0.4)], [Vector3(-3, 0, 4.18), Color(0.4, 0.4, 0.42)]]:
 		_ogrenci(q[0], q[1])
 	main.player.frozen = true
-	main.player.enabled = true
+	main.player.enabled = main.menu.current == ""
 	main.player.global_position = o + Vector3(0, 0.02, 1.86)
 	main.player.rotation.y = 0.0
 	main.player.head.position.y = 1.2
 	main.player.head.rotation = Vector3(-0.2, 0, 0)
-	main._fare_yakala()
+	if main.menu.current == "":
+		main._fare_yakala()
+	_bilgi = _kurallar()
+	_bilgi_a = 0.0
+	_bak = 0.0
+	_iz = []
 	_hoca_mod = "gir"
 	_hoca_t = 0.0
 	hoca.global_position = o + Vector3(4.4, 0, -5.2)
@@ -191,6 +211,26 @@ func basla(l: String, h: Node3D) -> void:
 		_sorular()
 	main.world.board_label.text = "PTU\n\nBu derste bir şey yapılmayacak." if ders == "ptu" else "%s SINAVI\n\nKonuşmak yasak.\nKopya çeken direkt kalır." % main.LESSON_NAMES.get(ders, "")
 	main.world.set_kapi_isik(false)
+
+
+## Derse girince ekrana gelen kısa kural kartı
+func _kurallar() -> Dictionary:
+	var iyi := Color(0.62, 0.92, 0.6)
+	var kotu := Color(1.0, 0.45, 0.36)
+	var duz := Color(0.96, 0.94, 0.88)
+	var l: Array = []
+	if ders == "ptu":
+		l = [["Dersin bitmesini bekle ya da hoca tahtaya dönükken bahçeye kaç.", duz], ["Bahçeye varırsan aklın yerine gelir.", iyi], ["Kaçarken yakalanırsan oyun biter.", kotu]]
+	else:
+		l = [["4 sorudan en az 3'ünü doğru yap.", duz], ["Geçersen can kaybetmeden geri dönersin.", iyi]]
+		if main.max_lives <= 0:
+			l.append(["Kalırsan aklın karışır.", kotu])
+		elif main.son_can():
+			l.append(["Bu son canın: kalırsan oyun biter.", kotu])
+		else:
+			l.append(["Kalırsan 1 can kaybedersin.", kotu])
+		l.append(["Hoca bakarken kopya çekersen oyun anında biter.", kotu])
+	return {"baslik": "%s DERSİ" % main.LESSON_NAMES.get(ders, "") if ders == "ptu" else "%s SINAVI" % main.LESSON_NAMES.get(ders, ""), "satir": l, "renk": Color(1.0, 0.84, 0.42)}
 
 
 func _sorular() -> void:
@@ -219,6 +259,7 @@ func temizle() -> void:
 	_vp.clear()
 	_kagit = null
 	_ark = null
+	_bilgi = {}
 	durum = ""
 	if _ust != null:
 		_ust.visible = false
@@ -235,15 +276,27 @@ func tick(delta: float) -> void:
 	if durum in ["giris", "sinav", "ptu"]:
 		p.rotation.y = clampf(wrapf(p.rotation.y, -PI, PI), -1.9, 1.9)
 		p.head.position.y = lerpf(p.head.position.y, 1.2, delta * 6.0)
+	if _bak > 0.0:
+		_bak -= delta
+		p.rotation.y = lerp_angle(p.rotation.y, 0.0, minf(1.0, delta * 6.0))
+		p.head.rotation.x = lerpf(p.head.rotation.x, -0.55, minf(1.0, delta * 6.0))
+	_bilgi_a = move_toward(_bilgi_a, 1.0 if durum in ["giris", "sonuc"] else 0.0, delta * 4.0)
 	match durum:
 		"giris":
-			if _yuru(_hoca_h, 1.7, delta) or _t > 7.0:
+			var geldi := _yuru(_hoca_h, 1.9, delta)
+			var gec: bool = _t > 0.35 and p.enabled and (Input.is_action_just_pressed("sec") or Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump"))
+			if _t > 5.0 or gec:
 				durum = "ptu" if ders == "ptu" else "sinav"
 				_t = 0.0
 				if ders == "ptu":
+					hoca.global_position = o + _hoca_h
 					main._ptu_start()
 					main.class_time = main.PTU_TIME
 				else:
+					# hoca masasına yürümeyi sürdürür, sen kağıda eğilirsin
+					_hoca_mod = "bak" if geldi else "don"
+					_hoca_t = 3.0
+					_bak = 0.7
 					main.audio.cal("zil", -9.0)
 		"sinav":
 			_sinav(delta)
@@ -251,6 +304,8 @@ func tick(delta: float) -> void:
 			_ptu(delta)
 		"kacis":
 			_kacis(delta)
+		"sonuc":
+			main.player.cam.fov = lerpf(main.player.cam.fov, 52.0, minf(1.0, delta * 5.0))
 		"bahce":
 			if _t > 5.0:
 				durum = "bitti"
@@ -327,13 +382,8 @@ func _sinav(delta: float) -> void:
 	var kendi := false
 	if y.y < -0.05:
 		var v := g + y * ((KY - g.y) / y.y)
-		# kağıdın kendi düzleminde kesişim (kağıt kalkıp eğilse de doğru çalışır)
-		var km: Transform3D = (_kagit.get_meta("mi") as Node3D).transform.affine_inverse()
-		var a := km * g
-		var b := km.basis * y
-		if absf(b.z) > 0.001:
-			var q := a - b * (a.z / b.z)
-			var u := Vector2(q.x / KW + 0.5, 0.5 - q.y / KH)
+		var u := _kagitta(g, y)
+		if u != Vector2.INF:
 			if u.x > 0 and u.x < 1 and u.y > 0 and u.y < 1:
 				_uzeri = _bul(u * Vector2(760, 1050))
 			var pay := 0.22 if _fov2 > 0.0 else 0.0
@@ -341,7 +391,8 @@ func _sinav(delta: float) -> void:
 		if absf(v.x + 1.2) < 0.42 and absf(v.z - 1.24) < 0.44:
 			kopyada = true
 	_kagit.uzeri = _uzeri
-	var iz := [_uzeri, _kagit.isaret.hash(), _ark.isaret.hash()]
+	_kagit.aktif = _aktif_soru()
+	var iz := [_uzeri, _kagit.aktif, _kagit.isaret.hash(), _ark.isaret.hash()]
 	if iz != _iz:
 		_iz = iz
 		_tazele(_kagit)
@@ -374,8 +425,68 @@ func _sinav(delta: float) -> void:
 		return
 	if (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("sec")) and not main.oy.tus_acik():
 		sec()
-	if sure <= 0.0:
+	elif Input.is_action_just_pressed("jump") and main.player.enabled and hepsi_dolu():
 		_teslim()
+		return
+	if sure <= 0.0 and durum == "sinav":
+		_teslim()
+
+
+## Işının kağıt üstündeki yeri (0..1); kağıt kalkıp eğilse de doğru çalışır
+func _kagitta(g: Vector3, y: Vector3) -> Vector2:
+	var km: Transform3D = (_kagit.get_meta("mi") as Node3D).transform.affine_inverse()
+	var a := km * g
+	var b := km.basis * y
+	if absf(b.z) <= 0.001 or -a.z / b.z < 0.0:
+		return Vector2.INF
+	var q := a - b * (a.z / b.z)
+	return Vector2(q.x / KW + 0.5, 0.5 - q.y / KH)
+
+
+func hepsi_dolu() -> bool:
+	return _kagit != null and not _kagit.isaret.has(-1)
+
+
+## Klavyeyle işaretlenecek soru: baktığın soru, yoksa ilk boş soru
+func _aktif_soru() -> int:
+	if _uzeri >= 0 and _uzeri < 16:
+		return _uzeri / 4
+	return _kagit.isaret.find(-1)
+
+
+## 1-4: şıkkı doğrudan işaretle
+func _unhandled_input(ev: InputEvent) -> void:
+	if durum != "sinav" or not main.player.enabled or main.chat_open or not (ev is InputEventKey) or not ev.pressed or ev.echo:
+		return
+	var i := -1
+	if ev.physical_keycode >= KEY_1 and ev.physical_keycode <= KEY_4:
+		i = ev.physical_keycode - KEY_1
+	elif ev.physical_keycode >= KEY_KP_1 and ev.physical_keycode <= KEY_KP_4:
+		i = ev.physical_keycode - KEY_KP_1
+	var s := _aktif_soru()
+	if i >= 0 and s >= 0:
+		_isaretle(s, i)
+		get_viewport().set_input_as_handled()
+
+
+func _isaretle(s: int, i: int) -> void:
+	_kagit.isaret[s] = i
+	main.audio.cal("kalem", -4.0)
+
+
+## Dokunmatik: şıkka parmakla dokununca işaretlenir
+func dokun(ekran: Vector2) -> void:
+	if durum == "giris":
+		_t = maxf(_t, 5.0)
+		return
+	if durum != "sinav":
+		return
+	var cam: Camera3D = main.player.cam
+	var u := _kagitta(cam.project_ray_origin(ekran) - o, cam.project_ray_normal(ekran))
+	if u == Vector2.INF or u.x <= 0 or u.x >= 1 or u.y <= 0 or u.y >= 1:
+		return
+	_uzeri = _bul(u * Vector2(760, 1050))
+	sec()
 
 
 func _bul(p: Vector2) -> int:
@@ -399,20 +510,21 @@ func sec() -> void:
 	if _uzeri == 99:
 		_teslim()
 		return
-	_kagit.isaret[_uzeri / 4] = _uzeri % 4
-	main.audio.cal("kalem", -4.0)
+	_isaretle(_uzeri / 4, _uzeri % 4)
 
 
 func _teslim() -> void:
-	durum = "bitti"
-	main.player.cam.fov = main.player.base_fov
+	durum = "sonuc"
 	main.player.cam.position.x = 0.0
+	_bak = 0.8
+	_kagit.aktif = -1
 	var d := 0
 	for i in main.exam.size():
 		var q: Dictionary = main.exam[i]
 		var k: int = _kagit.isaret[i]
 		if k >= 0 and str(q["options"][k]) == str(q["answer"]):
 			d += 1
+		_kagit.dogru.append((q["options"] as Array).find(q["answer"]))
 	var pct := d * 25
 	_kagit.not_yazi = str(pct)
 	_kagit.teslim = false
@@ -429,11 +541,24 @@ func _teslim() -> void:
 		main.world.board_label.text = "AFERİN\n%d" % pct
 	else:
 		main.world.board_label.text = "KALDIN\n%d" % pct
-	get_tree().create_timer(3.2).timeout.connect(func() -> void:
+	var gecti: bool = pct >= main.PASS_PCT
+	var iyi := Color(0.62, 0.92, 0.6)
+	var kotu := Color(1.0, 0.45, 0.36)
+	var sat := ["Can kaybetmedin. Geri dönüyorsun.", iyi]
+	if not gecti:
+		if main.max_lives <= 0:
+			sat = ["Kafan karıştı. Geri dönüyorsun.", kotu]
+		elif main.son_can():
+			sat = ["Son canın da gitti.", kotu]
+		else:
+			sat = ["1 can kaybettin.", kotu]
+	_bilgi = {"baslik": "GEÇTİN" if gecti else "KALDIN", "satir": [["%d / 4 doğru" % d, Color(0.96, 0.94, 0.88)], sat], "renk": iyi if gecti else kotu, "yan": true}
+	main.audio.cal("zil" if gecti else "duduk", -8.0)
+	get_tree().create_timer(3.8, false).timeout.connect(func() -> void:
 		if tok == main._exam_token and main.in_class:
 			if pct < main.PASS_PCT:
 				main.oy.akil = maxf(main.oy.akil - 30.0, 6.0)
-			main._leave_class("Sınavı geçtin." if pct >= main.PASS_PCT else "Sınavdan kaldın. Kafan karıştı.")
+			main._leave_class("Sınavı geçtin." if gecti else "Sınavdan kaldın.", gecti)
 	)
 
 
@@ -461,6 +586,7 @@ func _ptu(delta: float) -> void:
 		_kalk()
 	if main.class_time <= 0.0:
 		durum = "bitti"
+		main.oy.akil = maxf(main.oy.akil - 12.0, 20.0)
 		main._leave_class("Ders bitti.")
 
 
@@ -532,15 +658,22 @@ func ust_ciz(c: Control) -> void:
 	var i := Yazi.govde(450)
 	var krem := Color(0.96, 0.94, 0.88)
 	var m := sz * 0.5
-	if durum in ["sinav", "ptu", "kacis", "giris"]:
+	if main.max_lives > 0 and durum in ["giris", "sinav", "ptu", "kacis", "sonuc"]:
+		var can: int = int(main.lives.get(main.my_id, main.max_lives))
+		for n in main.max_lives:
+			Ikon.ciz(c, "kalp", Vector2(28 + n * 24, 30), 10.0, Color(0.92, 0.22, 0.2) if n < can else Color(1, 1, 1, 0.18))
+	if _bilgi_a > 0.0 and not _bilgi.is_empty():
+		_kart_ciz(c, sz)
+	if durum in ["sinav", "ptu", "kacis"]:
 		c.draw_circle(m, 2.2, Color(1, 1, 1, 0.75), true, -1.0, true)
 	var alt := ""
 	match durum:
 		"sinav":
-			alt = ("Şıkka bak ve SEÇ" if main.mobil else "Şıkka bak ve tıkla") + "   ·   Solunda Kerem'in kağıdı var"
-			if _uzeri == 99:
-				alt = "Kağıdı teslim et: " + ("SEÇ" if main.mobil else "tıkla")
-			var k := Vector2(110, 74)        # sol üst köşe: kağıdın üstüne binmesin
+			if hepsi_dolu():
+				alt = "Hepsi tamam. Kağıdı teslim et: %s" % ("TESLİM" if main.mobil else main.tus("jump"))
+			else:
+				alt = ("Şıkka dokun" if main.mobil else "Şıkka bak ve tıkla ya da 1-4 tuşuna bas") + "   ·   Solunda Kerem'in kağıdı var"
+			var k := Vector2(110, 90)        # sol üst köşe: kağıdın üstüne binmesin
 			var goz := Color(1.0, 0.3, 0.2) if _goruyor else Color(0.6, 0.9, 0.6, 0.6)
 			c.draw_circle(k, 30, Color(0, 0, 0, 0.5), true, -1.0, true)
 			Ikon.ciz(c, "goz", k, 17, goz)
@@ -554,7 +687,29 @@ func ust_ciz(c: Control) -> void:
 			alt = "BAHÇEYE KOŞ!" + ("" if main.mobil else "   " + main.tus("sprint"))
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 260, 5), Color(1, 1, 1, 0.15))
 			c.draw_rect(Rect2(m.x - 130, sz.y - 46, 2.6 * main.player.stamina, 5), Color(1.0, 0.86, 0.45))
+		"giris":
+			if _t > 0.35:
+				alt = "Başlamak için dokun" if main.mobil else "Başlamak için tıkla"
 	if alt != "":
 		var aw := f.get_string_size(Dil.t(alt), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		c.draw_rect(Rect2((sz.x - aw) * 0.5 - 16, sz.y - 86, aw + 32, 36), Color(0, 0, 0, 0.62))
 		c.draw_string(f, Vector2(0, sz.y - 62), Dil.t(alt), HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, krem)
+
+
+func _kart_ciz(c: Control, sz: Vector2) -> void:
+	var b := Yazi.baslik(6)
+	var f := Yazi.govde(560)
+	var l: Array = _bilgi["satir"]
+	var w := 380.0 if durum == "giris" else 290.0
+	for x in l:
+		w = maxf(w, f.get_string_size(Dil.t(x[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 90.0)
+	var h := 104.0 + l.size() * 34.0
+	var r := Rect2((sz.x - w) * 0.5, sz.y * 0.3, w, h)
+	if _bilgi.has("yan"):
+		r.position = Vector2(28, sz.y * 0.36)      # sonuç kartı kağıdı kapatmasın
+	var a := _bilgi_a
+	c.draw_rect(r, Color(0.03, 0.03, 0.03, 0.86 * a))
+	c.draw_rect(Rect2(r.position, Vector2(w, 4)), Color(_bilgi["renk"], a))
+	c.draw_string(b, r.position + Vector2(0, 62), Dil.t(_bilgi["baslik"]), HORIZONTAL_ALIGNMENT_CENTER, w, 46, Color(_bilgi["renk"], a))
+	for i in l.size():
+		c.draw_string(f, r.position + Vector2(0, 102 + i * 34), Dil.t(l[i][0]), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(l[i][1], a))

@@ -10,12 +10,14 @@ const PE_TUS := [[KEY_W, "W"], [KEY_S, "S"], [KEY_A, "A"], [KEY_D, "D"], [KEY_SP
 
 const Yazi := preload("res://scripts/yazi.gd")
 const Ikon := preload("res://scripts/ikon.gd")
-const BASILI := ["jump", "fart", "move_left", "move_right", "interact", "sec"]
+const BASILI := ["konus", "jump", "fart", "move_left", "move_right", "interact", "sec"]
 
 var main
 var _pad: Control
 var _mod := ""                  # "", "oyun", "ders", "beden", "ptu"
 var _btns: Array = []           # {id, txt, pos, r}
+var _dok := {}
+var _son := {}
 var _touch := {}                # parmak -> düğme id / "stick" / "look"
 var _stick0 := Vector2.ZERO
 var _stick := Vector2.ZERO
@@ -39,7 +41,7 @@ func _hangi_mod() -> String:
 		if main.pe_active:
 			return "beden"
 		match main.sinif.durum:
-			"sinav": return "ders"
+			"giris", "sinav": return "ders"
 			"ptu": return "ptu"
 			"kacis", "bahce": return "kacis"
 		return "bos"
@@ -72,6 +74,8 @@ func _yerlestir() -> void:
 	_ekle("menu", "II", Vector2(w - 56, 52), 28)
 	if main.online:
 		_ekle("chat", "SOHBET", Vector2(w - 130, 52), 32)
+		if int(main.cfg["sesli"]) == 1:
+			_ekle("konus", "KONUŞ", Vector2(w - 90, h - 320), 40)
 	match _mod:
 		"oyun":
 			_ekle("interact", "KULLAN", Vector2(w - 235, h - 205), 54, "el")
@@ -91,6 +95,7 @@ func _yerlestir() -> void:
 			_ekle("interact", "ÇIK", Vector2(w - 250, h - 90), 48)
 		"ders":
 			_ekle("sec", "SEÇ", Vector2(w - 110, h - 110), 66)
+			_ekle("jump", "TESLİM", Vector2(w - 265, h - 90), 52)
 		"kacis":
 			pass
 		"beden":
@@ -120,6 +125,10 @@ func _input(event) -> void:
 			_stick = event.position - _stick0
 			_yuru()
 		elif _touch[event.index] == "look":
+			if _dok.has(event.index):
+				_son[event.index] = event.position
+				if event.position.distance_to(_dok[event.index][0]) >= 22.0:
+					_dok[event.index][1] = -9999      # sürükleme: geri dönse de dokunuş sayılmaz
 			main.player.bak(event.relative, 2.0)
 
 
@@ -137,6 +146,8 @@ func _bas(i: int, p: Vector2) -> void:
 		_stick = Vector2.ZERO
 	else:
 		_touch[i] = "look"
+		if _mod == "ders":
+			_dok[i] = [p, Time.get_ticks_msec()]
 
 
 func _dugme(id: String) -> void:
@@ -172,6 +183,12 @@ func _birak(i: int) -> void:
 		return
 	var id := str(_touch[i])
 	_touch.erase(i)
+	if _dok.has(i):
+		# kısa dokunuş: kağıttaki şıkkı işaretle; kaydırma: etrafa bak
+		if _dok[i][0].distance_to(_son.get(i, _dok[i][0])) < 22.0 and Time.get_ticks_msec() - int(_dok[i][1]) < 450:
+			main.sinif.dokun(_dok[i][0])
+		_dok.erase(i)
+		_son.erase(i)
 	if id == "stick":
 		_stick = Vector2.ZERO
 		_yuru()
@@ -202,6 +219,8 @@ func _eksen(a: String, g: float) -> void:
 
 func _birak_hepsi() -> void:
 	_touch.clear()
+	_dok.clear()
+	_son.clear()
 	_stick = Vector2.ZERO
 	_egil = false
 	for a in MOVES + BASILI + ["sprint", "crouch"]:

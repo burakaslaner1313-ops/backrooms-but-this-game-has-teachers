@@ -92,6 +92,14 @@ var th: Dictionary = {}
 
 const PANEL_GUC := 3.4
 const PARCA := 2.0 * CELL        # duvar/zemin parça boyu: her parçaya az lamba düşer (mobil sınırı 8)
+var anomali := "":
+	set(v):
+		anomali = v
+		if v == "zifiri":
+			for i in lights.size():
+				if i % 4 != 0:
+					lights[i]["olu"] = true
+					_set_light(lights[i], false)
 var kesinti := false             # elektrik kesintisi: bütün lambalar söner
 var _kesinti_t := 50.0
 var _aydin := 0.0
@@ -915,8 +923,10 @@ func aydinlik(delta: float, on: bool) -> void:
 		return
 	_aydin = move_toward(_aydin, 1.0 if on else 0.0, delta * 4.0)
 	env.ambient_light_energy = lerpf(ambient_energy, 0.16, _aydin)
-	env.fog_density = lerpf(_sis_yogunluk(), 0.004, _aydin)
-	env.fog_light_color = Color(th["fog"]) * lerpf(_sis_renk(), 1.0, _aydin)
+	var sis := anomali == "sis"
+	env.fog_density = lerpf(_sis_yogunluk() * (3.2 if sis else 1.0), 0.004, _aydin)
+	env.fog_light_color = Color(th["fog"]).lerp(Color(0.42, 0.45, 0.48), 0.6 if sis else 0.0) * lerpf(0.3 if sis else _sis_renk(), 1.0, _aydin)
+	env.volumetric_fog_density = lerpf(0.05 if sis else 0.022, 0.022, _aydin)
 
 
 ## 0 düşük, 1 orta, 2 yüksek, 3 ultra
@@ -1174,10 +1184,12 @@ func update_lights(delta: float, threats: Array) -> void:
 			_kesinti_t = fx_rng.randf_range(5.0, 10.0) if kesinti else fx_rng.randf_range(55.0, 110.0)
 			panel_mat.emission_energy_multiplier = 0.03 if kesinti else PANEL_GUC
 			for d in lights:
-				_set_light(d, not kesinti and bool(d["on"]))
+				_set_light(d, not kesinti and bool(d["on"]) and not d.has("olu"))
 		if kesinti:
 			return
 	for d in lights:
+		if d.has("olu"):
+			continue
 		var p: Vector3 = d["pos"]
 		var near := false
 		for t in threats:

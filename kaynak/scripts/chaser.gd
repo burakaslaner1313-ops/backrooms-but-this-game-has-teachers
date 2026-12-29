@@ -39,6 +39,10 @@ var _ses_t := 3.0
 var _adim_t := 0.0
 var _yokla := 0.0            # saklanılan yerin yakınını koklar
 var _yokladi := 0.0
+var _ara := 0                # izini kaybedince kalan arama noktası
+var _ara_yer := Vector2i.ZERO
+var _son_hiz := Vector3.ZERO
+var _son_yer := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -349,7 +353,7 @@ func _can_see(target, d: float) -> bool:
 		return false   # masanın altındaki oyuncuyu asla göremez
 	if d < (2.0 if is_crouch else 4.0):
 		return true
-	if d > 24.0:
+	if d > (13.0 if game.anomali == "sis" else (15.0 if game.anomali == "kulak" else 24.0)):
 		return false
 	var space := get_world_3d().direct_space_state
 	var eye_h := 0.6 if is_crouch else 1.5
@@ -358,6 +362,16 @@ func _can_see(target, d: float) -> bool:
 		q.exclude = [target.get_rid()]
 	var hit := space.intersect_ray(q)
 	return hit.is_empty()
+
+
+## Yönetmen isteği: oyuncudan uzak bir köşeye git (yolda seni görürse yine kovalar)
+func uzaklas(p: Vector3) -> void:
+	if chasing:
+		return
+	_avoid_t = 16.0
+	_heard = false
+	_ara = 0
+	_path = world.bfs_path(world.world_to_cell(global_position), world.far_cell(p, 9))
 
 
 ## Ses duyma: oyuncuların çıkardığı sesler host'ta buraya gelir.
@@ -411,11 +425,22 @@ func _think(delta: float) -> void:
 			_path.clear()
 		chasing = true
 		_lose_t = game.lose_time()
+		if delta > 0.0:
+			_son_hiz = _son_hiz.lerp((target.global_position - _son_yer) / delta, 0.08) if _son_yer != Vector3.ZERO else Vector3.ZERO
+		_son_yer = target.global_position
 	elif chasing:
 		_lose_t -= delta
 		if _lose_t <= 0.0 or target == null:
 			chasing = false
 			_path.clear()
+			# izini kaybetti: son gördüğü yerin çevresini arar; derin katmanlarda kaçtığın yöne bakar
+			_ara = 2 + mini(game.level / 3, 2)
+			var tahmin: Vector3 = _son_yer + (_son_hiz.limit_length(6.0) * 1.6 if game.level >= 5 else Vector3.ZERO)
+			tahmin.y = _son_yer.y
+			_ara_yer = world.world_to_cell(tahmin)
+			if world.gecersiz.has(_ara_yer):
+				_ara_yer = world.world_to_cell(_son_yer)
+			_son_yer = Vector3.ZERO
 
 	if chasing:
 		_heard = false
@@ -423,7 +448,7 @@ func _think(delta: float) -> void:
 	var speed := 1.8
 	if chasing:
 		speed = game.chase_speed()
-	elif _heard or _avoid_t > 0.0:
+	elif _heard or _avoid_t > 0.0 or _ara > 0:
 		speed = 2.9
 
 	var my_cell: Vector2i = world.world_to_cell(global_position)
@@ -455,9 +480,12 @@ func _think(delta: float) -> void:
 		return   # olduğu yerde dinliyor
 	elif _path.is_empty():
 		var goal: Vector2i = world.fx_random_cell()
-		if randf() < 0.25:
+		if _ara > 0:
+			_ara -= 1
+			goal = world.fx_random_cell_near(_ara_yer, 2)
+		elif randf() < 0.25:
 			goal = world.fx_random_edge_cell()
-		if target != null and randf() < 0.35:
+		if _ara <= 0 and target != null and randf() < 0.35 and game.oy._dinlen_t <= 0.0:
 			goal = world.fx_random_cell_near(world.world_to_cell(target.global_position), 4)
 		_path = world.bfs_path(my_cell, goal)
 

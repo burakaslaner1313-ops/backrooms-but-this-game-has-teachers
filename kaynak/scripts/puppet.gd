@@ -127,6 +127,7 @@ func _build_default() -> void:
 
 
 var _har := ""
+var etiket: Label3D
 var _har_t := 0.0
 
 func hareket(ad: String) -> void:
@@ -154,6 +155,7 @@ func _finish_ready() -> void:
 	lbl.modulate = Color(1, 0.97, 0.85)
 	lbl.position.y = 2.2
 	add_child(lbl)
+	etiket = lbl
 
 
 

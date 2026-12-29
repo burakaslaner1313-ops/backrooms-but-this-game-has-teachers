@@ -17,6 +17,8 @@ const FX := preload("res://scripts/fx.gd")
 const CinematicScript := preload("res://scripts/cinematic.gd")
 const Story := preload("res://scripts/story.gd")
 const Teacher := preload("res://scripts/teacher.gd")
+const SesSohbet := preload("res://scripts/ses_sohbet.gd")
+const KolScript := preload("res://scripts/kol.gd")
 const SinifScript := preload("res://scripts/sinif.gd")
 const OynanisScript := preload("res://scripts/oynanis.gd")
 const Katman := preload("res://scripts/katman.gd")
@@ -72,6 +74,7 @@ var cfg := {
 	"fps_sinir": 0,
 	"dil": -1,             # -1: sistem diline göre
 	"ani_korku": true,
+	"sesli": 1,            # sesli sohbet: 0 kapalı, 1 bas konuş, 2 hep açık
 	"cinematics": true,
 	"pages": [],
 	"files": [],
@@ -164,6 +167,7 @@ var prompt_label: Label
 var story_sub: Label
 var banner_sub: Label
 var _story_tw: Tween
+var _banner_tw: Tween
 var diary_root: CenterContainer
 var diary_panel: PanelContainer
 var diary_title: Label
@@ -192,6 +196,8 @@ const LEVEL_NAMES := ["1", "2155", "8963", "16061", "53641", "72713", "103987", 
 const HARD_LEVEL := 9    # 235760. katman: çok zor
 const UNLIMITED := 99
 var max_lives := 3   # 0 = sınırsız
+var anomali := ""             # bu katmanın kuralı (Katman.ANOMALI)
+var _son_anomali := ""
 var level := 1
 var run_time := 0.0
 var lives := {}
@@ -250,6 +256,8 @@ var mobil := OS.has_feature("mobile") or "--dokunmatik" in OS.get_cmdline_user_a
 var dokunmatik
 var oy
 var sinif
+var ses
+var kol
 var yenilgi := ""
 var korku := 0.0
 var kabus := false
@@ -307,6 +315,13 @@ func _ready() -> void:
 	sinif.main = self
 	add_child(sinif)
 	sinif.kur()
+	ses = SesSohbet.new()
+	ses.name = "Ses"
+	ses.main = self
+	add_child(ses)
+	kol = KolScript.new()
+	kol.main = self
+	add_child(kol)
 	sonlar = Sonlar.new()
 	sonlar.main = self
 	add_child(sonlar)
@@ -357,6 +372,7 @@ func _setup_input() -> void:
 	_add_key("item2", [KEY_2])
 	_add_key("item3", [KEY_3])
 	_add_key("emote", [KEY_B])
+	_add_key("konus", [KEY_V])
 	InputMap.add_action("sec")
 	var fare := InputEventMouseButton.new()
 	fare.button_index = MOUSE_BUTTON_LEFT
@@ -365,6 +381,9 @@ func _setup_input() -> void:
 	_add_key("flashlight", [KEY_L])
 	_add_key("crouch", [KEY_CTRL])
 	_add_key("jump", [KEY_SPACE])
+	for a in KolScript.TUS.keys() + KolScript.CUBUK.keys():
+		for ev in KolScript.olaylar(a):
+			InputMap.action_add_event(a, ev)
 	for a in Ayarlar.TUSLAR:
 		_ilk_tus[a[0]] = InputMap.action_get_events(a[0])
 
@@ -381,6 +400,8 @@ func tuslari_uygula() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = int(t[a])
 			InputMap.action_add_event(a, ev)
+			for k in KolScript.olaylar(a):
+				InputMap.action_add_event(a, k)
 		else:
 			for ev in _ilk_tus[a]:
 				InputMap.action_add_event(a, ev)
@@ -395,6 +416,8 @@ func tus_kod(a: String) -> int:
 
 ## Ekranda gösterilecek tuş adı
 func tus(a: String) -> String:
+	if kol != null and kol.etkin:
+		return KolScript.ad(a)
 	var k := tus_kod(a)
 	var ad := {KEY_SPACE: "Boşluk", KEY_ENTER: "Enter", KEY_UP: "Yukarı", KEY_DOWN: "Aşağı", KEY_LEFT: "Sol ok", KEY_RIGHT: "Sağ ok"}
 	if ad.has(k):
@@ -773,7 +796,7 @@ func is_host() -> bool:
 func chase_speed() -> float:
 	var base: float = CHASE_SPEEDS[int(game_conf.get("difficulty", 1))]
 	var hard := (0.6 if level == HARD_LEVEL else 0.0) + (0.4 if kabus else 0.0)
-	return base + (level - 1) * 0.1 + hard + minf(elapsed / 200.0, 1.0) * 0.5
+	return base + (level - 1) * 0.1 + hard + minf(elapsed / 200.0, 1.0) * 0.5 - (0.45 if anomali == "uykusuz" else 0.0)
 
 
 func lose_time() -> float:
@@ -1041,6 +1064,8 @@ func _unhandled_input(event) -> void:
 			oy.emote.ac()
 			player.bakis_kapali = true
 	if event.is_action_pressed("ui_cancel"):
+		if menu.current == "" and event is InputEventJoypadButton:
+			return            # kolda B eğilme tuşu; duraklatma START
 		if menu.current == "":
 			open_pause()
 		elif menu.current == "pause":
@@ -1048,7 +1073,7 @@ func _unhandled_input(event) -> void:
 		elif menu.current == "settings":
 			menu.back()
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and menu.current == "" and not in_class:
+	elif event is InputEventMouseButton and event.pressed and menu.current == "" and not diary_open and not (in_class and lesson == "beden"):
 		_fare_yakala()
 
 
@@ -1273,6 +1298,10 @@ func _start_level(lv: int, total: float) -> void:
 		return
 	var conf := _level_conf(lv)
 	conf["run_time"] = total
+	conf["anomali"] = Katman.anomali_sec(lv, _son_anomali, int(conf["chasers"]) > 0) if int(conf["mode"]) != 1 else ""
+	_son_anomali = str(conf["anomali"])
+	if _son_anomali == "bolluk":
+		conf["bottles"] = int(conf["bottles"]) * 2
 	var seed_value := randi()
 	if online:
 		var keep := {1: str(cfg["name"])}
@@ -1306,7 +1335,9 @@ func _net_start(seed_value: int, conf: Dictionary, pinfo: Dictionary) -> void:
 	level = int(conf.get("level", 1))
 	run_time = float(conf.get("run_time", 0.0))
 	mission = int(conf.get("fuses", 0)) > 0
+	anomali = str(conf.get("anomali", ""))
 	_replace_world(seed_value, int(conf["grid"]), false, level, int(conf.get("bottles", 6)), int(conf.get("fuses", 0)), int(conf.get("kat", 1)), bool(conf.get("gorevli", false)))
+	world.anomali = anomali
 	audio.zemin = str(Katman.bilgi(level)["adim"])
 	audio.mekan(level)
 	kabus = int(conf.get("mode", 0)) == 2
@@ -1465,6 +1496,8 @@ func _host_tick() -> void:
 	var base_t: float = maxf(SPAWN_TIMES[int(game_conf["difficulty"])] - (level - 1) * 2.0, 12.0)
 	if level == HARD_LEVEL:
 		base_t = 6.0
+	if anomali == "uykusuz":
+		base_t = 5.0
 	for i in chasers.size():
 		var c = chasers[i]
 		if not c.active and elapsed > base_t + i * 10.0:
@@ -1489,12 +1522,9 @@ func _host_tick() -> void:
 			if n.hidden:
 				continue   # masanın altındaki oyuncu yakalanamaz
 			if _hdist(n.global_position, c.global_position) < 1.1:
-				var left: int = UNLIMITED
-				if max_lives > 0:
-					left = int(lives.get(id, max_lives)) - 1
-				lives[id] = left
-				status[id] = "class" if left > 0 else "out"
-				_send("_net_caught", [id, i, left])
+				# yakalanmak can götürmez: can, sınıfta kalınca gider (son canda da sınıfa gidilir)
+				status[id] = "class"
+				_send("_net_caught", [id, i, maxi(int(lives.get(id, UNLIMITED)), 1)])
 	_check_end()
 
 
@@ -1611,6 +1641,7 @@ func _show_banner(text: String, sub: String = "") -> void:
 	level_banner.modulate.a = 0.0
 	banner_sub.modulate.a = 0.0
 	var tw := create_tween().set_parallel(true)
+	_banner_tw = tw
 	tw.tween_property(level_banner, "modulate:a", 1.0, 0.6)
 	tw.tween_property(banner_sub, "modulate:a", 1.0, 1.2).set_delay(0.6)
 	tw.chain().tween_interval(2.6)
@@ -1738,11 +1769,8 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 		player.enabled = false
 		var tok := _exam_token
 		if left > 0:
-			if max_lives > 0:
-				_msg("Yakalandın.  Kalan can: %d / %d" % [left, max_lives], 3.0)
-			else:
-				_msg("Yakalandın.", 3.0)
-			get_tree().create_timer(1.3).timeout.connect(func() -> void:
+			_msg("Yakalandın. Doğru sınıfa!" if ci >= 0 else "Gözlerin karardı...", 3.0)
+			get_tree().create_timer(1.3, false).timeout.connect(func() -> void:
 				if state == "play" and tok == _exam_token and status.get(my_id, "") == "class":
 					_enter_class(c)
 			)
@@ -1759,10 +1787,7 @@ func _net_caught(id: int, ci: int, left: int) -> void:
 		if puppets.has(id):
 			puppets[id].visible = false
 		if left > 0:
-			if max_lives > 0:
-				_msg("%s yakalandı.  Kalan can: %d" % [_pname(id), left], 4.0)
-			else:
-				_msg("%s yakalandı." % _pname(id), 4.0)
+			_msg("%s yakalandı, şimdi sınıfta." % _pname(id), 4.0)
 		else:
 			_msg("%s bu katmanda elendi!" % _pname(id), 4.0)
 
@@ -1975,6 +2000,7 @@ const PE_MOVES := [
 	{"key": KEY_Q, "label": "Q", "text": "Kendi etrafında dön"},
 ]
 const PE_COUNT := 8
+const PE_KOL := {KEY_W: ["move_forward", "L ↑"], KEY_S: ["move_back", "L ↓"], KEY_A: ["move_left", "L ←"], KEY_D: ["move_right", "L →"], KEY_SPACE: ["jump", "A"], KEY_C: ["crouch", "B"], KEY_Q: ["throw", "RB"]}
 const PTU_TIME := 120.0
 const LESSONS := ["kimya", "biyoloji", "ptu", "beden", "ingilizce"]
 const LESSON_NAMES := {
@@ -2073,6 +2099,15 @@ func _build_exam_ui() -> void:
 
 
 func _enter_class(c) -> void:
+	# açık kalmış pencere sınıfı kilitlemesin
+	_close_diary_now()
+	if chat_open:
+		_close_chat()
+	if oy.tus_acik():
+		oy._tus_panel.visible = false
+	if oy.emote.acik:
+		oy.emote.kapat()
+	player.bakis_kapali = false
 	in_class = true
 	_exam_token += 1
 	exam_done = false
@@ -2081,6 +2116,10 @@ func _enter_class(c) -> void:
 	_caught_level = true
 	_ach("yakalan")
 	var kind := randi() % Teacher.COUNT
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
+	level_banner.modulate.a = 0.0
+	banner_sub.modulate.a = 0.0
 	if c != null and int(c.teacher_kind) >= 0:
 		kind = int(c.teacher_kind)
 	lesson = str(Teacher.LESSON_OF[kind])
@@ -2141,12 +2180,29 @@ func direkt_yenil(sebep: String) -> void:
 	yenilgi = sebep
 	_exam_token += 1
 	player.enabled = false
+	pe_active = false
+	pe_waiting = false
+	class_time = 999.0
 	get_tree().create_timer(1.5).timeout.connect(func() -> void:
 		if state != "play":
 			return
 		in_class = false
 		sinif.temizle()
 		_ptu_stop()
+		exam_panel.visible = false
+		if online:
+			# elenen oyuncu hayalet olarak koridorlara döner, sırada kilitli kalmaz
+			player.frozen = false
+			player.head.position.y = 1.6
+			player.cam.fov = player.base_fov
+			player.cam.position.x = 0.0
+			if teacher != null and is_instance_valid(teacher):
+				teacher.queue_free()
+			teacher = null
+			hud_game.visible = true
+			_uzaga_isinla()
+			if menu.current == "":
+				_fare_yakala()
 		_to_host("_req_yenil")
 	)
 
@@ -2179,7 +2235,7 @@ func _class_tick(delta: float) -> void:
 		if pe_time <= 0.0:
 			_pe_result(false)
 	if class_time <= 0.0:
-		_leave_class("Ders bitti.")
+		_leave_class("Ders bitti.", false)
 
 
 func _set_buttons_visible(on: bool) -> void:
@@ -2217,7 +2273,7 @@ func _exam_outcome(pct: int) -> void:
 		get_tree().create_timer(2.5).timeout.connect(func() -> void:
 			if tok == _exam_token and in_class:
 				oy.akil = maxf(oy.akil - 25.0, 6.0)
-				_leave_class("Dersten kaldın.")
+				_leave_class("Dersten kaldın.", false)
 		)
 
 
@@ -2231,7 +2287,7 @@ func _start_pe() -> void:
 	pe_base = player.global_position
 	exam_head.text = "BEDEN EĞİTİMİ"
 	exam_q.text = "Öğretmenin söylediği tuşa zamanında bas!"
-	exam_fb.text = "Hazırlan..."
+	exam_fb.text = "Hazırlan...  %d hareketten en az %d doğru yap." % [PE_COUNT, ceili(PE_COUNT * PASS_PCT / 100.0)]
 	var tok := _exam_token
 	get_tree().create_timer(2.5).timeout.connect(func() -> void:
 		if tok == _exam_token and in_class:
@@ -2245,7 +2301,7 @@ func _pe_next() -> void:
 		return
 	var m: Dictionary = pe_seq[pe_idx]
 	exam_head.text = "BEDEN EĞİTİMİ  -  Hareket %d / %d" % [pe_idx + 1, pe_seq.size()]
-	exam_q.text = "[ %s ]   %s" % [m["label"], m["text"]]
+	exam_q.text = "[ %s ]   %s" % [PE_KOL[int(m["key"])][1] if kol.etkin else m["label"], m["text"]]
 	pe_time = maxf(3.0 - pe_idx * 0.15, 1.8)
 	pe_waiting = true
 
@@ -2307,7 +2363,13 @@ func _pe_finish() -> void:
 
 
 ## Yaratığa yakalandın: gözünü haritanın uzak bir köşesinde açarsın
-func _leave_class(text: String) -> void:
+## gecti = false: ders bir can götürür; son can da gittiyse oyun biter
+func _leave_class(text: String, gecti: bool = true) -> void:
+	if not gecti and son_can():
+		direkt_yenil("Sınıfta kaldın ve son canın da gitti.")
+		return
+	if not gecti and max_lives > 0:
+		text += "  Kalan can: %d / %d" % [int(lives.get(my_id, max_lives)) - 1, max_lives]
 	in_class = false
 	pe_active = false
 	pe_waiting = false
@@ -2333,8 +2395,21 @@ func _leave_class(text: String) -> void:
 		player.enabled = true
 		_fare_yakala()
 	_prev_chasing = false
-	_msg(text, 4.0)
-	_to_host("_req_return")
+	_msg(text, 5.0)
+	_to_host("_req_return", [gecti])
+
+
+## Can sistemi açık ve elimde tek can mı kaldı?
+func son_can() -> bool:
+	return max_lives > 0 and int(lives.get(my_id, max_lives)) <= 1
+
+
+## Akıl sıfırlanınca da sınıfta uyanırsın (katman başına bir kez)
+func akil_dersi() -> void:
+	if state != "play" or in_class or status.get(my_id, "") != "alive":
+		return
+	status[my_id] = "class"
+	_send("_net_caught", [my_id, -1, maxi(int(lives.get(my_id, UNLIMITED)), 1)])
 
 
 func _uzaga_isinla() -> void:
@@ -2364,20 +2439,24 @@ func _uzaga_isinla() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _req_return() -> void:
+func _req_return(gecti: bool) -> void:
 	if not is_host() or state != "play":
 		return
 	var id := _sender()
 	if status.get(id, "") == "class":
 		status[id] = "alive"
 		return_t[id] = elapsed
-		_send("_net_returned", [id])
+		var kalan := int(lives.get(id, UNLIMITED))
+		if not gecti and max_lives > 0:
+			kalan -= 1
+		_send("_net_returned", [id, kalan])
 
 
 @rpc("authority", "call_local", "reliable")
-func _net_returned(id: int) -> void:
+func _net_returned(id: int, kalan: int) -> void:
 	if state != "play":
 		return
+	lives[id] = kalan
 	status[id] = "alive"
 	return_t[id] = elapsed
 	if id != my_id:
@@ -2552,7 +2631,7 @@ func _close_chat() -> void:
 	chat_open = false
 	chat_edit.release_focus()
 	chat_edit.visible = false
-	if state == "play" and menu.current == "" and not in_class:
+	if state == "play" and menu.current == "" and not (in_class and lesson == "beden"):
 		if player != null:
 			player.enabled = true
 		_fare_yakala()
@@ -2597,6 +2676,10 @@ func _input(event) -> void:
 				return
 			_pe_result(event.physical_keycode == int(m["key"]))
 			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			for k in PE_KOL:
+				if pe_waiting and event.is_action_pressed(PE_KOL[k][0]):
+					_pe_result(k == int(pe_seq[pe_idx]["key"]))
 
 
 func _emote_bitir() -> void:
@@ -2821,7 +2904,7 @@ func _req_noise(pos: Vector3, radius: float) -> void:
 	if not is_host() or state != "play":
 		return
 	for c in chasers:
-		c.hear(pos, clampf(radius, 0.0, 30.0))
+		c.hear(pos, clampf(radius, 0.0, 30.0) * (1.6 if anomali == "kulak" else 1.0))
 
 
 func models_dir() -> String:
@@ -3097,6 +3180,10 @@ func _level_intro_ui() -> void:
 	var teaser := str(Story.LEVEL_TEASERS[clampi(level - 1, 0, Story.LEVEL_TEASERS.size() - 1)])
 	if level == HARD_LEVEL:
 		teaser = Dil.t("Burası çok tehlikeli. ") + Dil.t(teaser)
+	if anomali != "":
+		# katmanın bu seferki kuralı: adı ve ne işe yaradığı
+		var an: Array = Katman.ANOMALI[anomali]
+		teaser = "%s\n%s" % [Dil.t("ANOMALİ:  ") + Dil.t(an[0]), Dil.t(an[1])]
 	_show_banner("KATMAN %s\n%s" % [level_name(), str(world.theme_name)], teaser)
 
 
@@ -3847,7 +3934,7 @@ func _unlock_teacher_file(kind: int) -> void:
 	if arr.size() >= Teacher.COUNT:
 		_ach("dosya5")
 	get_tree().create_timer(1.5).timeout.connect(func() -> void:
-		if state == "play" and not in_class and not cine_active and not diary_open:
+		if state == "play" and not in_class and not cine_active and not diary_open and status.get(my_id, "") == "alive" and menu.current == "":
 			_open_teacher_file(kind)
 	)
 

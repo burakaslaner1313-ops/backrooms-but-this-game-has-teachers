@@ -27,6 +27,25 @@ const GOREV := {
 	"": ["Yürü", "Koridorun sonuna git", "Koridorun sonuna git"],
 }
 
+## Her oyunda değişen katman kuralı: [ad, açıklama]. Her biri hem zorlaştırır hem yardım eder.
+const ANOMALI := {
+	"sis": ["YOĞUN SİS", "Uzağı göremezsin. O da seni uzaktan göremez."],
+	"kulak": ["KESKİN KULAK", "Kovalayanlar daha iyi duyuyor ama az görüyor. Eğilerek yürü."],
+	"uykusuz": ["UYKUSUZ", "Kovalayanlar seni beklemiyor, hemen geliyor. Ama yorgunlar, yavaşlar."],
+	"zifiri": ["ZİFİRİ KARANLIK", "Lambaların çoğu ölü. Fenerin pili iki kat dayanıyor."],
+	"bolluk": ["UNUTULMUŞ ERZAK", "Badem suyu bol. Çantanda iki boş şişe var."],
+}
+
+
+## Tehditsiz katmanda kovalayanı değiştiren kural çıkmaz; aynı kural arka arkaya gelmez
+static func anomali_sec(lv: int, onceki: String, tehdit: bool) -> String:
+	if lv < 2 or lv >= 10 or randf() > 0.7:
+		return ""
+	var l: Array = ["sis", "zifiri", "bolluk"] + (["kulak", "uykusuz"] if tehdit else [])
+	l.erase(onceki)
+	return l[randi() % l.size()]
+
+
 ## tema -> yüzeyler [duvar, zemin, tavan]; her biri [doku, ölçek m, renk, kir, ıslaklık, normal gücü, (alt renk, alt yükseklik)]
 const YUZEY := {
 	1: [["kagit_sari", 2.0, "ffffff", 0.7, 0.0, 0.7], ["hali_sari", 1.6, "ffffff", 0.5, 0.18, 1.0], ["tavan", 1.2, "ffffff", 0.5, 0.0, 0.8]],

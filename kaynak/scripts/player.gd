@@ -51,6 +51,7 @@ var kilitli := false          # dolapta: yürüyemez ama bakabilir
 var bakis_kapali := false     # hareket çarkı açıkken
 var eller
 var flash_kat := 1.0
+var pil_kat := 1.0           # anomali: pil daha uzun dayanır
 var flash_kis := 1.0         # yüz yakındayken fener kısılır
 var flash_flicker := 0.0   # 0..1, yaratık yakınken titrer
 var flash_shadows := false
@@ -223,7 +224,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if flash != null:
 		if flash_on and not frozen:
-			battery = maxf(battery - BATTERY_DRAIN * flash_kat * delta, 0.0)
+			battery = maxf(battery - BATTERY_DRAIN * flash_kat * pil_kat * delta, 0.0)
 		var on := flash_on and battery > 0.0
 		if titreme and on and flash_flicker > 0.05 and randf() < flash_flicker * 0.25:
 			on = false
